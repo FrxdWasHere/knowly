@@ -60,14 +60,14 @@ export function LegalPage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
+      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-8 sm:py-20">
         <p className="eyebrow">{eyebrow}</p>
         <h1 className="mt-4 font-display text-4xl font-bold leading-[1.05] tracking-[-0.03em] sm:text-6xl">
           {title}
         </h1>
         <p className="mt-6 max-w-[65ch] text-lg leading-8 text-muted-foreground">{intro}</p>
         <p className="chip mt-6">Effective {effectiveDate}</p>
-        <div className="legal-copy panel mt-12 space-y-12 px-6 py-10 sm:px-10 sm:py-12">
+        <div className="legal-copy panel mt-12 space-y-12 px-4 py-8 sm:px-10 sm:py-12">
           {children}
         </div>
       </main>
@@ -91,6 +91,7 @@ export function LegalPage({
               href={CONTACT_ISSUES_URL}
               target="_blank"
               rel="noreferrer"
+              aria-label="Contact / report an issue (opens in a new tab)"
               className={`inline-flex min-h-11 items-center rounded-full px-3 text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING}`}
             >
               Contact / report an issue

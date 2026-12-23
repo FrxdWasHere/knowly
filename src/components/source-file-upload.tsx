@@ -138,13 +138,13 @@ export function SourceFileUpload({
   const getStatusIcon = (file: SmartModeSourceFile) => {
     switch (file.processingStatus) {
       case "completed":
-        return <CheckCircle className="size-4 text-primary" />;
+        return <CheckCircle className="size-4 text-primary" aria-hidden />;
       case "failed":
-        return <AlertCircle className="size-4 text-destructive" />;
+        return <AlertCircle className="size-4 text-destructive" aria-hidden />;
       case "processing":
-        return <Loader className="size-4 animate-spin" />;
+        return <Loader className="size-4 animate-spin" aria-hidden />;
       default:
-        return <FileText className="size-4 text-muted-foreground" />;
+        return <FileText className="size-4 text-muted-foreground" aria-hidden />;
     }
   };
 
@@ -179,6 +179,7 @@ export function SourceFileUpload({
         <input
           ref={fileInputRef}
           type="file"
+          aria-label="Choose source files to upload"
           multiple
           accept={getAcceptAttribute()}
           onChange={handleFileSelect}
@@ -190,9 +191,7 @@ export function SourceFileUpload({
             <Upload className="size-6 text-primary" />
           </div>
           <div className="space-y-1">
-            <p className="font-medium text-foreground">
-              Drag & drop files here, or click to select
-            </p>
+            <p className="font-medium text-foreground">Drag &amp; drop files here</p>
             <p className="text-xs text-muted-foreground">
               Supported: TXT, MD, PDF, DOCX, PPTX, RTF, HTML (max {maxFiles} files)
             </p>
@@ -246,11 +245,16 @@ export function SourceFileUpload({
                       {getFileTypeName(file.type, file.name)}
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground mt-1">
                     <span>{formatFileSize(file.size)}</span>
-                    {file.processingStatus === "failed" && file.processingError && (
-                      <span className="text-destructive">({file.processingError})</span>
-                    )}
+                    {/* Status as text, not colour alone. */}
+                    <span
+                      className={
+                        file.processingStatus === "failed" ? "text-destructive" : undefined
+                      }
+                    >
+                      {getStatusMessage(file)}
+                    </span>
                   </div>
                   {file.processingStatus === "processing" && (
                     <Progress
@@ -269,8 +273,8 @@ export function SourceFileUpload({
                   size="icon"
                   className="hit-44 size-8 text-muted-foreground hover:text-destructive"
                   onClick={() => removeFile(file.id)}
-                  title="Remove file"
-                  aria-label="Remove file"
+                  title={`Remove ${file.name}`}
+                  aria-label={`Remove ${file.name}`}
                 >
                   <X className="size-4" />
                 </Button>
@@ -280,24 +284,33 @@ export function SourceFileUpload({
 
           {/* Processing Progress Summary */}
           {isProcessing && (
-            <div className="rounded-lg bg-primary/10 p-3 text-sm text-primary flex items-center gap-2">
-              <Loader className="size-4 animate-spin" />
+            <div
+              role="status"
+              className="rounded-lg bg-primary/10 p-3 text-sm text-primary flex items-center gap-2"
+            >
+              <Loader className="size-4 animate-spin" aria-hidden />
               Processing {files.length} file{files.length !== 1 ? "s" : ""}...
             </div>
           )}
 
           {/* Success Summary */}
           {files.every((f) => f.processingStatus === "completed") && files.length > 0 && (
-            <div className="rounded-lg bg-green-50 dark:bg-green-900/20 p-3 text-sm text-green-700 dark:text-green-400 flex items-center gap-2">
-              <CheckCircle className="size-4" />
+            <div
+              role="status"
+              className="rounded-lg bg-success/10 p-3 text-sm text-success flex items-center gap-2"
+            >
+              <CheckCircle className="size-4 shrink-0" aria-hidden />
               All files processed successfully!
             </div>
           )}
 
           {/* Failure Summary */}
           {files.some((f) => f.processingStatus === "failed") && (
-            <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive flex items-center gap-2">
-              <AlertCircle className="size-4" />
+            <div
+              role="alert"
+              className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive flex items-center gap-2"
+            >
+              <AlertCircle className="size-4 shrink-0" aria-hidden />
               {files.filter((f) => f.processingStatus === "failed").length} file
               {files.filter((f) => f.processingStatus === "failed").length !== 1 ? "s" : ""} failed
               to process

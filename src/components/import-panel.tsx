@@ -776,7 +776,6 @@ export function ImportPanel() {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
-          aria-describedby={undefined}
           onDragEnter={(event) => {
             if (!event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
@@ -805,8 +804,8 @@ export function ImportPanel() {
           }}
           className="fixed inset-y-3 left-3 right-3 z-50 flex flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-overlay outline-none sm:left-auto sm:w-full sm:max-w-[560px] data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right [--tw-ease:var(--ease-out-paper)] data-[state=open]:[--tw-animation-duration:var(--motion-emphasized)] data-[state=closed]:[--tw-animation-duration:var(--motion-exit)]"
         >
-          <div className="flex shrink-0 items-start gap-4 border-b border-border px-6 py-6">
-            <span className="icon-tile size-12 rounded-2xl bg-primary/10 text-primary">
+          <div className="flex shrink-0 items-start gap-3 border-b border-border px-4 py-5 sm:gap-4 sm:px-6 sm:py-6">
+            <span className="icon-tile size-10 shrink-0 rounded-2xl bg-primary/10 text-primary sm:size-12">
               <Download className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -814,24 +813,24 @@ export function ImportPanel() {
               <DialogPrimitive.Title className="font-display text-xl font-semibold leading-tight tracking-[-0.01em]">
                 Bring it into Knowly
               </DialogPrimitive.Title>
-              <p className="mt-1.5 text-[13px] leading-6 text-muted-foreground">
+              <DialogPrimitive.Description className="mt-1.5 text-[13px] leading-6 text-muted-foreground">
                 One panel for every Knowly file — decks, question packs, courses, modules, cheat
                 sheets, notebooks and full backups. We work out the format for you.
-              </p>
+              </DialogPrimitive.Description>
             </div>
             <DialogPrimitive.Close
               disabled={bulkBusy}
               aria-label="Close the importer"
-              className="press grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground"
+              className="press grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
             <div
               className={cn(
-                "flex flex-col items-center gap-2.5 rounded-3xl border-[1.5px] border-dashed border-border bg-surface-2/60 p-8 text-center transition-paper",
+                "flex flex-col items-center gap-2.5 rounded-3xl border-[1.5px] border-dashed border-border bg-surface-2/60 p-5 text-center transition-paper sm:p-8",
                 dragging && "border-primary bg-primary/5 shadow-sheet",
               )}
             >

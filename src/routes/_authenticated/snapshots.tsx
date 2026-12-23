@@ -249,14 +249,15 @@ function SnapshotsPage() {
               <input
                 type="file"
                 accept="application/json"
-                className="sr-only"
+                aria-label="Import backup file"
+                className="peer sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void uploadFile(file);
                   e.target.value = "";
                 }}
               />
-              <span className="press inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift">
+              <span className="press inline-flex min-h-11 cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 items-center justify-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-semibold shadow-sheet transition-paper hover:-translate-y-0.5 hover:shadow-lift">
                 <Upload className="size-4" /> Import backup
               </span>
             </label>

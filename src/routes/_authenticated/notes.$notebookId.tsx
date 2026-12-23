@@ -2756,7 +2756,8 @@ function NotebookEditorPage() {
                                 event.currentTarget.blur();
                               }
                             }}
-                            className="absolute z-50 resize-none overflow-hidden rounded border border-primary/50 bg-card/95 p-1 text-foreground outline-none"
+                            aria-label="Edit text on this page"
+                            className="absolute z-50 resize-none overflow-hidden rounded border border-primary bg-card/95 p-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             style={{
                               left: element.x * zoom,
                               top: element.y * zoom,
@@ -2818,7 +2819,8 @@ function NotebookEditorPage() {
                                 event.currentTarget.blur();
                               }
                             }}
-                            className="absolute z-50 resize-none overflow-hidden rounded-lg border border-primary/50 p-2 shadow-lg outline-none"
+                            aria-label="Edit sticky note"
+                            className="absolute z-50 resize-none overflow-hidden rounded-lg border border-primary p-2 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             style={{
                               left: element.x * zoom,
                               top: element.y * zoom,
@@ -2929,16 +2931,25 @@ function NotebookEditorPage() {
                               ))}
                             </div>
                           )}
-                          <audio controls src={element.src} className="h-8 w-full" />
+                          <audio
+                            controls
+                            src={element.src}
+                            aria-label="Voice recording"
+                            className="h-11 w-full"
+                          />
                           {/* Feature 132: manual transcript — the recording
                               becomes searchable study text, and feeds the
                               summary / quiz prompt flow like written notes. */}
                           <div className="mt-1.5 space-y-1.5">
-                            <label className="block text-[10px] font-medium text-muted-foreground">
+                            <label
+                              htmlFor={`transcript-${element.id}`}
+                              className="block text-[11px] font-medium text-muted-foreground"
+                            >
                               Transcript — type what was said (or paste from dictation) to make this
                               recording searchable and studyable
                             </label>
                             <textarea
+                              id={`transcript-${element.id}`}
                               defaultValue={element.transcript ?? ""}
                               placeholder="e.g. Photosynthesis: light reactions in the thylakoid…"
                               rows={2}
@@ -2953,7 +2964,7 @@ function NotebookEditorPage() {
                                   ),
                                 );
                               }}
-                              className="w-full resize-y rounded-md border border-border bg-background px-2 py-1 text-xs leading-5 outline-none focus:border-primary"
+                              className="w-full resize-y rounded-md border border-border bg-background px-2 py-1 text-xs leading-5 outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                             />
                             {element.transcript?.trim() ? (
                               <div className="flex flex-wrap gap-1.5">

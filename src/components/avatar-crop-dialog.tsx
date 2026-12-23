@@ -127,7 +127,11 @@ export function AvatarCropDialog({
     redrawCanvas(imageRef.current, zoom, pan);
   }, [zoom, pan, imageLoaded]);
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  // Pointer events, not mouse events: the crop canvas used to be
+  // mouse-only, so on a phone (the device most avatars are picked on)
+  // the image could not be repositioned at all — drag did nothing.
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     setDragStart({
       x: e.clientX - pan.x,
@@ -135,7 +139,7 @@ export function AvatarCropDialog({
     });
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDragging) return;
     const maxPan = (CROP_SIZE * zoom) / 2;
     setPan({
@@ -144,8 +148,43 @@ export function AvatarCropDialog({
     });
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = () => {
     setIsDragging(false);
+  };
+
+  // Keyboard framing: arrows pan (Shift for coarse steps), +/- zoom.
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    const step = e.shiftKey ? 20 : 5;
+    const maxPan = (CROP_SIZE * zoom) / 2;
+    const clamp = (v: number) => Math.max(-maxPan, Math.min(maxPan, v));
+    switch (e.key) {
+      case "ArrowLeft":
+        e.preventDefault();
+        setPan((p) => ({ ...p, x: clamp(p.x - step) }));
+        break;
+      case "ArrowRight":
+        e.preventDefault();
+        setPan((p) => ({ ...p, x: clamp(p.x + step) }));
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        setPan((p) => ({ ...p, y: clamp(p.y - step) }));
+        break;
+      case "ArrowDown":
+        e.preventDefault();
+        setPan((p) => ({ ...p, y: clamp(p.y + step) }));
+        break;
+      case "+":
+      case "=":
+        e.preventDefault();
+        setZoom((z) => Math.min(3, Math.round((z + 0.1) * 10) / 10));
+        break;
+      case "-":
+      case "_":
+        e.preventDefault();
+        setZoom((z) => Math.max(1, Math.round((z - 0.1) * 10) / 10));
+        break;
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -214,7 +253,8 @@ export function AvatarCropDialog({
             Crop avatar
           </DialogTitle>
           <DialogDescription>
-            Adjust the zoom and position to frame your avatar. Drag to move, scroll to zoom.
+            Adjust the zoom and position to frame your avatar. Drag to move, scroll or use the
+            slider to zoom, or focus the image and use the arrow keys.
           </DialogDescription>
         </DialogHeader>
 
@@ -225,31 +265,40 @@ export function AvatarCropDialog({
               ref={canvasRef}
               width={CANVAS_SIZE}
               height={CANVAS_SIZE}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
+              role="img"
+              tabIndex={0}
+              aria-label="Avatar crop area. Use the arrow keys to move the image, plus and minus to zoom."
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onKeyDown={handleKeyDown}
               onWheel={handleWheel}
               className={cn(
-                "w-full aspect-square cursor-move transition-opacity duration-(--motion-standard)",
+                "w-full aspect-square cursor-move touch-none transition-opacity duration-(--motion-standard)",
                 isDragging ? "opacity-90" : "opacity-100",
-                "select-none",
+                "select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               )}
             />
             {/* Loading indicator */}
             {!imageLoaded && (
               <div className="absolute inset-0 flex items-center justify-center bg-card/50">
-                <div className="text-sm text-muted-foreground anim-spin-slow">Loading...</div>
+                {/* The loading text itself used to spin (anim-spin-slow
+                    on the word). A status line is enough. */}
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading image…
+                </p>
               </div>
             )}
           </div>
 
           {/* Zoom slider */}
           <div className="space-y-2 anim-fade-in" style={{ animationDelay: "0.1s" }}>
-            <Label>Zoom</Label>
+            <Label htmlFor="avatar-crop-zoom">Zoom</Label>
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground min-w-6">1x</span>
               <Slider
+                id="avatar-crop-zoom"
                 aria-label="Zoom"
                 value={[zoom]}
                 onValueChange={(v) => setZoom(v[0])}
@@ -304,8 +353,9 @@ export function AvatarCropDialog({
             style={{ animationDelay: "0.2s" }}
           >
             <Lightbulb className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />{" "}
-            <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom • Your avatar
-            will be circular
+            <strong>Drag</strong> to move the image • <strong>Scroll</strong> to zoom •{" "}
+            <strong>Arrow keys</strong> nudge when the image is focused • Your avatar will be
+            circular
           </p>
         </div>
       </DialogContent>

@@ -2,7 +2,14 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import type { ExamTheme } from "@/lib/exam-print";
 import {
   createReadingHighlightAnchor,
@@ -189,6 +196,7 @@ function isKatex(node: MarkdownNode): boolean {
 export function createReadingHighlightPlugin(
   highlights: ReadingHighlight[],
   suggestedHighlights: string[] = [],
+  removable = false,
 ) {
   return () => (tree: MarkdownNode) => {
     let text = "";
@@ -311,9 +319,23 @@ export function createReadingHighlightPlugin(
               properties: {
                 className: [mark.kind === "learner" ? "reading-highlight" : "ai-reading-highlight"],
                 ...(mark.kind === "learner" && mark.id ? { dataReadingHighlightId: mark.id } : {}),
+                // Removable highlights are keyboard-operable too: click
+                // was the only way to remove one, so keyboard and
+                // switch users could add highlights they could never
+                // take back. Only when the caller actually handles
+                // removal (never on paper/print).
+                ...(removable && mark.kind === "learner" && mark.id
+                  ? {
+                      tabIndex: 0,
+                      role: "button",
+                      ariaLabel: `Remove highlight: ${value.slice(mark.start, mark.end)}`,
+                    }
+                  : {}),
                 title:
                   mark.kind === "learner"
-                    ? "Click to remove this highlight"
+                    ? removable
+                      ? "Click, or focus and press Enter, to remove this highlight"
+                      : "Highlighted passage"
                     : "AI-selected key passage",
               },
               children: [{ type: "text", value: value.slice(mark.start, mark.end) }],
@@ -370,9 +392,13 @@ export function ModuleMarkdownText({
   const rehypePlugins = useMemo(
     () => [
       [rehypeKatex, { maxSize: 20, maxExpand: 500 }] as never,
-      createReadingHighlightPlugin(highlights, suggestedHighlights),
+      createReadingHighlightPlugin(
+        highlights,
+        suggestedHighlights,
+        Boolean(onRemoveHighlight) && variant === "screen",
+      ),
     ],
-    [highlights, suggestedHighlights],
+    [highlights, suggestedHighlights, onRemoveHighlight, variant],
   );
   let headingIndex = 0;
   const nextHeadingId = () =>
@@ -513,6 +539,19 @@ export function ModuleMarkdownText({
     }
   };
 
+  const handleHighlightKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" && event.key !== " " && event.key !== "Backspace") return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const marker = target.closest<HTMLElement>("[data-reading-highlight-id]");
+    const id = marker?.dataset.readingHighlightId;
+    if (id && onRemoveHighlight) {
+      event.preventDefault();
+      onRemoveHighlight(id);
+      setSelectionAction(null);
+    }
+  };
+
   const themeStyle = documentThemeStyle(
     theme,
     variant === "paper" ? "paper" : "screen",
@@ -536,6 +575,7 @@ export function ModuleMarkdownText({
       style={{ ...themeStyle, ["--md-accent" as string]: safeAccent }}
       onMouseUp={handleSelection}
       onKeyUp={handleSelection}
+      onKeyDown={handleHighlightKeyDown}
       onClick={handleClick}
     >
       <ReactMarkdown

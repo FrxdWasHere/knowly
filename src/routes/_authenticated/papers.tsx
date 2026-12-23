@@ -204,7 +204,7 @@ function PaperCard({
             <button
               type="button"
               onClick={onLabels}
-              className="text-[11px] font-medium text-muted-foreground hover:text-primary"
+              className="-ml-2 inline-flex min-h-6 items-center rounded-full px-2 text-[11px] font-medium text-muted-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               labels
             </button>
@@ -252,7 +252,7 @@ function PaperCard({
         <button
           type="button"
           onClick={() => setShowSittings((v) => !v)}
-          className="mt-3 text-xs font-medium text-primary hover:underline"
+          className="-ml-2 mt-3 inline-flex min-h-6 items-center rounded-full px-2 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {showSittings ? "Hide" : "Show"} sitting history
         </button>

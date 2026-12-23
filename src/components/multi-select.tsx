@@ -192,10 +192,11 @@ export function SelectionOverlay({
 }) {
   if (!selection.selecting) return null;
   return (
-    <button
-      type="button"
+    // Pointer-only layer: a div, not an aria-hidden button (which stays
+    // focusable and trips aria-hidden-focus). The SelectionCheckbox is
+    // the keyboard/screen-reader control for the card.
+    <div
       aria-hidden="true"
-      tabIndex={-1}
       data-selection-overlay
       onClick={(event) => {
         event.preventDefault();
