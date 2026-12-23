@@ -75,7 +75,7 @@ import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-
 import { MarginControl } from "@/components/print/print-margin-control";
 import { PrintMarketplace } from "@/components/print/print-marketplace";
 import { PrintStyleMenu } from "@/components/print/print-style-menu";
-import { normalizePrintImageDpi } from "@/lib/print-rasterize";
+import { normalizePrintImageDpi } from "@/lib/print-image-dpi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

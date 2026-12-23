@@ -11,7 +11,8 @@ import {
 import { MathText } from "@/components/math/math-text";
 import { ContentBlockView } from "@/components/blocks/content-block-view";
 import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
-import { markdownImageUrls, ModuleMarkdownText } from "@/components/module-markdown";
+import { ModuleMarkdownText } from "@/components/module-markdown";
+import { markdownImageUrls } from "@/lib/markdown-helpers";
 import {
   examOptionLabel,
   examQuestionLabel,

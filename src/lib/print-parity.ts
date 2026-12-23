@@ -15,7 +15,7 @@
  * whitespace, markdown) so a bold title still matches.
  */
 import JSZip from "jszip";
-import { markdownImages } from "@/components/module-markdown";
+import { markdownImages } from "@/lib/markdown-helpers";
 import type { Course, Deck, Module } from "./types";
 
 export type ParityUnitKind =

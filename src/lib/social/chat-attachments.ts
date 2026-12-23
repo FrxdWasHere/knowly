@@ -32,6 +32,7 @@ import {
   socialError,
   type SocialResult,
 } from "./social-client";
+import { createId } from "@/lib/id";
 import { isDemoSocialActive } from "./demo-social";
 import { IMAGE_UPLOAD_BUCKET } from "./image-uploads";
 
@@ -162,7 +163,7 @@ export async function copyChatAttachmentForForward(
   if (!client) return socialError("unavailable", "Social features need Supabase configured.");
   const fileName = path.split("/")[2];
   const ext = fileName.includes(".") ? fileName.split(".").pop() : "bin";
-  const destPath = `${destThreadId}/${auth.userId}/${randomId()}.${ext}`;
+  const destPath = `${destThreadId}/${auth.userId}/${createId()}.${ext}`;
   const copied = await client.storage.from(CHAT_ATTACHMENT_BUCKET).copy(path, destPath);
   if (copied.error) {
     return socialError(
@@ -207,13 +208,5 @@ export async function deleteChatAttachmentFile(value: string | null | undefined)
     return !listed.data.some((entry) => entry?.name === fileName);
   } catch {
     return false;
-  }
-}
-
-function randomId(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
 }

@@ -16,12 +16,10 @@ import { ContentBlockView } from "@/components/blocks/content-block-view";
 import { isContentBlockType, splitContentBlockForPrint } from "@/lib/content-blocks";
 import {
   createReadingHighlightPlugin,
-  markdownImageUrls,
-  markdownUrlTransform,
   MarkdownImage,
   MarkdownLink,
-  remarkLineBreaks,
 } from "@/components/module-markdown";
+import { markdownImageUrls, markdownUrlTransform, remarkLineBreaks } from "@/lib/markdown-helpers";
 import {
   examOptionLabel,
   examQuestionLabel,

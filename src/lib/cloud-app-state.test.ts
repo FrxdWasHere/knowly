@@ -169,6 +169,9 @@ describe("encodeSnapshot / decodeSnapshot (unlimited sync)", () => {
     expect(await decodeSnapshot(encoded.manifest, encoded.chunks)).toEqual(snapshot);
   });
 
+  // Explicit timeout: this round-trips >12 MB through gzip + base64 and
+  // takes ~3 s unloaded, so the 5 s default flakes under CI load
+  // (observed in the Phase 9 full-suite run).
   it("chunks an incompressible >10 MB library and round-trips it", async () => {
     const snapshot = snapshotWithDecks(1, 0);
     (snapshot.decks as unknown as { title: string }[])[0].title = incompressible(
@@ -182,7 +185,7 @@ describe("encodeSnapshot / decodeSnapshot (unlimited sync)", () => {
       expect(chunk.length).toBeLessThanOrEqual(Math.ceil(SYNC_CHUNK_RAW_BYTES / 3) * 4);
     }
     expect(await decodeSnapshot(encoded.manifest, encoded.chunks)).toEqual(snapshot);
-  });
+  }, 20_000);
 
   it("refuses a backup with a missing chunk", async () => {
     const encoded = await encodeSnapshot(snapshotWithDecks(1, 600_000));

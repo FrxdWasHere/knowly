@@ -49,6 +49,7 @@
  * short voice notes (≤ 1 MB data URL).
  */
 import { sendMessage } from "./chat";
+import { createId } from "@/lib/id";
 import { isDemoSocialActive, readDemoSocial, updateDemoSocialData } from "./demo-social";
 import { MAX_IMAGE_BYTES, reencodeImageFile } from "./image-uploads";
 import { CHAT_ATTACHMENT_BUCKET, chatAttachmentMarker } from "./chat-attachments";
@@ -694,14 +695,6 @@ export async function sendChatGif(
 /* Media + file uploads                                               */
 /* ------------------------------------------------------------------ */
 
-function randomId(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  }
-}
-
 function storageExtension(file: { name: string; type: string }): string {
   // SEC-34: media extensions come from the validated MIME type. Plain
   // files keep a sanitized filename extension (blocked types were
@@ -809,7 +802,7 @@ export async function uploadChatAttachment(
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const clean = valid.kind === "image" ? await reencodeImageFile(file) : file;
-  const path = `${threadId}/${auth.userId}/${randomId()}.${storageExtension(clean)}`;
+  const path = `${threadId}/${auth.userId}/${createId()}.${storageExtension(clean)}`;
   const uploaded = await uploadToChatBucket(
     clean,
     path,
@@ -889,7 +882,7 @@ export async function uploadVoiceNote(
   }
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
-  const path = `${threadId}/${auth.userId}/voice-${randomId()}.webm`;
+  const path = `${threadId}/${auth.userId}/voice-${createId()}.webm`;
   // Strip codec parameters ("audio/webm;codecs=opus") so the stored
   // content type matches the bucket's allowed-MIME list exactly.
   const contentType = (blob.type || "audio/webm").split(";")[0].trim();
