@@ -632,6 +632,14 @@
     outline: none;
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 15%, transparent);
   }
+  /* Chromium 109 has no color-mix (111+): keep a visible focus ring
+   * there instead of relying on the border colour change alone. */
+  @supports not (color: color-mix(in oklab, red 50%, transparent)) {
+    select:not(.print-page select, .paper-skin select, .light-sheet select):focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
   select:disabled {
     cursor: not-allowed;
     opacity: 0.5;
