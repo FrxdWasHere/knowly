@@ -20,6 +20,7 @@ import {
   socialError,
   type SocialResult,
 } from "./social-client";
+import { createId } from "@/lib/id";
 import { isDemoSocialActive } from "./demo-social";
 
 export const IMAGE_UPLOAD_BUCKET = "knowly-images";
@@ -84,14 +85,6 @@ export async function reencodeImageFile(file: File): Promise<File> {
   }
 }
 
-function randomId(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  }
-}
-
 async function uploadToBucket(file: File, path: string): Promise<SocialResult<string>> {
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
@@ -124,7 +117,7 @@ export async function uploadBannerImage(file: File): Promise<SocialResult<string
   const auth = await requireSocialUser();
   if (!auth.ok) return auth;
   const clean = await reencodeImageFile(file);
-  const path = `banners/${auth.userId}/${randomId()}.${fileExtension(clean)}`;
+  const path = `banners/${auth.userId}/${createId()}.${fileExtension(clean)}`;
   return uploadToBucket(clean, path);
 }
 
@@ -140,7 +133,7 @@ export async function uploadGroupIcon(file: File, threadId: string): Promise<Soc
     return socialError("unavailable", "Group icons aren't available in the demo.");
   }
   const clean = await reencodeImageFile(file);
-  const path = `group-icons/${threadId}/${randomId()}.${fileExtension(clean)}`;
+  const path = `group-icons/${threadId}/${createId()}.${fileExtension(clean)}`;
   return uploadToBucket(clean, path);
 }
 

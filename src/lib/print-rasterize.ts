@@ -51,16 +51,17 @@
  *   paint them.
  */
 import { alphaCssColor, mixCssColors } from "./chromium109-color-mix";
+import type { PrintImageDpi } from "./print-image-dpi";
 
-/** DPI choices for the flattened sheets. */
-export const PRINT_IMAGE_DPI_OPTIONS = [150, 200, 300] as const;
-export type PrintImageDpi = (typeof PRINT_IMAGE_DPI_OPTIONS)[number];
-export const DEFAULT_PRINT_IMAGE_DPI: PrintImageDpi = 200;
-
-/** A saved DPI that is not one of the three choices falls back to 200. */
-export function normalizePrintImageDpi(value: unknown): PrintImageDpi {
-  return value === 150 || value === 200 || value === 300 ? value : DEFAULT_PRINT_IMAGE_DPI;
-}
+// Re-exported for existing callers/tests; the definitions live in
+// print-image-dpi.ts so the studio can normalize a saved DPI without
+// statically importing this whole module (see that file).
+export {
+  PRINT_IMAGE_DPI_OPTIONS,
+  DEFAULT_PRINT_IMAGE_DPI,
+  normalizePrintImageDpi,
+  type PrintImageDpi,
+} from "./print-image-dpi";
 
 /**
  * CSS custom properties the flashcards sheet reads from its ancestors —
