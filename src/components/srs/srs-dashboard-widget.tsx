@@ -69,26 +69,32 @@ export function SrsDashboardWidget({
           !compact && "xl:grid-cols-[minmax(260px,0.8fr)_minmax(420px,1.2fr)]",
         )}
       >
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-          <SrsRing
-            value={due.length ? Math.min(100, (due.length / Math.max(1, totals.total)) * 100) : 100}
-            size={72}
-            stroke={6}
-            color={due.length ? "var(--primary)" : "var(--success)"}
-          >
-            <span className="text-center">
-              {due.length ? (
-                <>
-                  <span className="block font-display text-lg font-bold tabular-nums leading-none tracking-tight">
-                    {due.length}
-                  </span>
-                  <span className="block text-[10px] text-muted-foreground">due</span>
-                </>
-              ) : (
-                <CheckCircle2 className="size-6 text-success" />
-              )}
-            </span>
-          </SrsRing>
+        <div
+          className={compact ? "min-w-0" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4"}
+        >
+          {!compact && (
+            <SrsRing
+              value={
+                due.length ? Math.min(100, (due.length / Math.max(1, totals.total)) * 100) : 100
+              }
+              size={72}
+              stroke={6}
+              color={due.length ? "var(--primary)" : "var(--success)"}
+            >
+              <span className="text-center">
+                {due.length ? (
+                  <>
+                    <span className="block font-display text-lg font-bold tabular-nums leading-none tracking-tight">
+                      {due.length}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">due</span>
+                  </>
+                ) : (
+                  <CheckCircle2 className="size-6 text-success" />
+                )}
+              </span>
+            </SrsRing>
+          )}
 
           <div className="min-w-0">
             <p className="font-display text-lg font-bold leading-tight tracking-tight">

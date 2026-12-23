@@ -167,7 +167,7 @@ function NavRow({
         {item.hint && (
           <span
             className={cn(
-              "mt-0.5 block truncate text-[11px] font-normal leading-tight transition-colors",
+              "mt-0.5 block break-words text-[11px] font-normal leading-tight transition-colors",
               active ? "text-background/70" : "text-muted-foreground",
             )}
           >
