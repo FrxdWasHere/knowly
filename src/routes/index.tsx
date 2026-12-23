@@ -312,8 +312,8 @@ function Landing() {
     >
       <style>{KX_CSS}</style>
       {/* Floating sheet header, inset like the app shell's header bar. */}
-      <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-40 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
-        <div className="panel mx-auto flex max-w-6xl items-center gap-1 px-2.5 py-1 sm:gap-2 sm:px-3">
+      <header className="sticky top-0 z-40 border-b-2 border-foreground bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-1 px-3 py-1.5 sm:gap-2 sm:px-5">
           <Link
             to="/"
             className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
@@ -322,21 +322,21 @@ function Landing() {
             <span className="icon-tile size-8 shrink-0 bg-primary/10">
               <Logo className="size-5" alt="" />
             </span>
-            <span className="hidden font-display text-base font-bold tracking-tight min-[420px]:inline">
+            <span className="hidden font-display text-xl font-bold tracking-[-0.04em] min-[420px]:inline">
               Knowly
             </span>
           </Link>
 
           <nav
             aria-label="Sections"
-            className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 min-[900px]:flex lg:gap-1"
           >
             {NAV_LINKS.map(([href, label]) => (
               <a
                 key={href}
                 href={href}
                 aria-current={activeSection === href ? "true" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING} ${activeSection === href ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-[calc(var(--radius)*0.45)] px-2 text-xs font-semibold transition-paper hover:bg-surface-2 hover:text-foreground lg:px-3 lg:text-[13px] ${FOCUS_RING} ${activeSection === href ? "bg-foreground text-background" : "text-muted-foreground"}`}
               >
                 {label}
               </a>
@@ -391,7 +391,7 @@ function Landing() {
               <ArrowUpRight aria-hidden="true" />
             </Button>
             <details
-              className="relative lg:hidden"
+              className="relative min-[900px]:hidden"
               onClick={(event) => {
                 if (event.target instanceof Element && event.target.closest("a")) {
                   event.currentTarget.open = false;
@@ -448,7 +448,7 @@ function Landing() {
                 <GraduationCap className="size-3.5 text-primary" aria-hidden="true" />
                 Made by a student. For students.
               </p>
-              <h1 className="mt-6 font-display text-[clamp(2.75rem,6vw,4.75rem)] font-bold leading-[1.02] tracking-[-0.03em]">
+              <h1 className="mt-6 font-display text-[clamp(3rem,6.5vw,5.5rem)] font-bold leading-[0.95] tracking-[-0.045em]">
                 A study app
                 <br />
                 that{" "}
@@ -540,7 +540,7 @@ function Landing() {
           <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2 lg:gap-16">
             <div>
               <p className="eyebrow">One workspace</p>
-              <h2 className="mt-3 max-w-md font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+              <h2 className="mt-3 max-w-md font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
                 Less app juggling. More actual studying.
               </h2>
               <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
@@ -600,7 +600,7 @@ function Landing() {
             <div className="grid gap-6 md:grid-cols-[0.8fr_1.2fr] md:items-end">
               <div>
                 <p className="eyebrow">The useful stuff</p>
-                <h2 className="mt-3 max-w-md font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+                <h2 className="mt-3 max-w-md font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
                   Built around how studying actually happens.
                 </h2>
               </div>
@@ -763,7 +763,7 @@ function Landing() {
           <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[0.8fr_1.2fr]">
             <div>
               <p className="eyebrow">No big setup</p>
-              <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+              <h2 className="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
                 Start where you are.
               </h2>
               <p className="mt-4 max-w-md leading-7 text-muted-foreground">
@@ -806,7 +806,7 @@ function Landing() {
         <section className="px-5 pb-16 sm:px-8 sm:pb-24">
           <div className="mx-auto max-w-6xl">
             <p className="eyebrow">Who it’s for</p>
-            <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+            <h2 className="mt-3 max-w-2xl font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
               If you have an exam coming, you’re in the right place.
             </h2>
             <div className="bento-grid mt-10 md:grid-cols-3">
@@ -885,7 +885,7 @@ function Landing() {
           <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
             <div>
               <p className="eyebrow">Prompt Forge</p>
-              <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+              <h2 className="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
                 Bring your own AI. Knowly checks the homework.
               </h2>
               <p className="mt-4 max-w-xl leading-7 text-muted-foreground sm:text-lg sm:leading-8">
@@ -1391,7 +1391,7 @@ function TryReview() {
           <p className="eyebrow">Try a card</p>
           <h2
             id="try-heading"
-            className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl"
+            className="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl"
           >
             A Daily Review card, right here.
           </h2>
@@ -1549,7 +1549,7 @@ function FeatureTabs({ openApp, authLoading }: { openApp: () => void; authLoadin
     <section id="explore" data-reveal className="scroll-mt-28 px-5 pb-16 sm:px-8 sm:pb-24">
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow">Explore Knowly</p>
-        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+        <h2 className="mt-3 max-w-2xl font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
           Look inside before you sign up for anything.
         </h2>
         <TabList
@@ -1693,7 +1693,7 @@ function WeekStrip() {
         <p className="eyebrow">An example week</p>
         <h2
           id="week-heading"
-          className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl"
+          className="mt-3 max-w-2xl font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl"
         >
           From “quiz on Friday” to “bring it on.”
         </h2>
@@ -1743,7 +1743,7 @@ function BeforeAfter({ openApp }: { openApp: () => void }) {
     <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow">Before and after</p>
-        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+        <h2 className="mt-3 max-w-2xl font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
           Same notes. Less hunting.
         </h2>
         <div className="mt-10 grid gap-6 md:grid-cols-2">
@@ -1798,7 +1798,7 @@ function FeatureDirectory() {
     <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow">Feature directory</p>
-        <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+        <h2 className="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
           Everything in the box.
         </h2>
         <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1841,7 +1841,7 @@ function PrivacyExplainer() {
     <section data-reveal className="px-5 pb-16 sm:px-8 sm:pb-24">
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow">Privacy, drawn out</p>
-        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+        <h2 className="mt-3 max-w-2xl font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
           On your device by default. Online only if you ask.
         </h2>
         <div className="mt-10 grid gap-6 md:grid-cols-2">
@@ -1899,7 +1899,7 @@ function Compatibility({ openApp }: { openApp: () => void }) {
       <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
         <div>
           <p className="eyebrow">Compatibility</p>
-          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+          <h2 className="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-5xl">
             Runs where students actually are.
           </h2>
           <p className="mt-4 max-w-md leading-7 text-muted-foreground">

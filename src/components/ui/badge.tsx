@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * Rendered by Astryx Badge (Paper & Ink shim tokens); Knowly variant
  * classes ride on top so the coral/neutral language is unchanged. */
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full border border-transparent px-2.5 py-1 text-xs font-semibold leading-none transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 [&_svg]:size-3 [&_svg]:shrink-0",
+  "inline-flex items-center gap-1 rounded-md border-[1.5px] border-transparent px-2 py-1 font-mono text-[11px] font-semibold uppercase leading-none tracking-wide transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 [&_svg]:size-3 [&_svg]:shrink-0",
   {
     variants: {
       variant: {

@@ -71,16 +71,13 @@ function MultipleSelectQuestion({
               disabled={disabled}
               onClick={() => toggle(option)}
               className={cn(
-                "press flex min-h-[52px] items-center gap-3 rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                !disabled && "hover:border-primary/60",
-                isSelected &&
-                  !revealed &&
-                  "border-primary/60 bg-primary/10 font-medium shadow-sheet",
-                revealed && isCorrect && "border-success/60 bg-success/10 font-medium text-success",
+                "answer-card press flex min-h-[52px] items-center gap-3 bg-surface px-4 py-3.5 text-left text-[15px] leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                isSelected && !revealed && "is-selected bg-primary/10 font-medium",
+                revealed && isCorrect && "is-correct bg-success/10 font-medium text-success",
                 revealed &&
                   isSelected &&
                   !isCorrect &&
-                  "border-destructive/60 bg-destructive/10 font-medium text-destructive",
+                  "is-wrong bg-destructive/10 font-medium text-destructive",
               )}
             >
               <span

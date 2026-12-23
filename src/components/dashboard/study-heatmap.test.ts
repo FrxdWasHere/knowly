@@ -5,6 +5,7 @@ import {
   StudyHeatmap,
   buildStudyHeatmap,
   heatmapLevel,
+  lastSevenDays,
   summarizeStudyHeatmap,
 } from "./study-heatmap";
 
@@ -99,5 +100,25 @@ describe("StudyHeatmap", () => {
     );
     expect(html).toContain("no questions answered yet");
     expect(html).toContain("No study days in this window yet");
+  });
+});
+
+describe("lastSevenDays", () => {
+  it("ends today, scales heights to the busiest day, zeroes gaps", () => {
+    const days = lastSevenDays(
+      { "2026-12-15": 10, "2026-12-13": 5, "2026-12-09": 99 },
+      new Date(2026, 11, 15),
+    );
+    expect(days).toHaveLength(7);
+    expect(days[0]?.key).toBe("2026-12-09");
+    expect(days[6]).toMatchObject({ key: "2026-12-15", count: 10, today: true });
+    // 99 on the first day is the max, so today scales to 10%.
+    expect(days[6]?.heightPct).toBe(10);
+    expect(days[1]).toMatchObject({ count: 0, heightPct: 0 });
+  });
+
+  it("never divides by zero on an empty week", () => {
+    const days = lastSevenDays({}, new Date(2026, 11, 15));
+    expect(days.every((day) => day.heightPct === 0)).toBe(true);
   });
 });

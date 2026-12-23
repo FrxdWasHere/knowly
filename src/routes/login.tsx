@@ -573,11 +573,13 @@ function LoginPage() {
               aria-label="Knowly home"
               className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <span className="icon-tile size-11 bg-primary/10 shadow-sheet">
+              <span className="icon-tile size-11 border-[1.5px] border-foreground bg-foreground shadow-[3px_3px_0_var(--primary)] dark:shadow-none">
                 <Logo className="size-7 rounded-lg" />
               </span>
               <div>
-                <p className="font-display text-lg font-bold leading-none tracking-tight">Knowly</p>
+                <p className="font-display text-[22px] font-bold leading-none tracking-[-0.04em]">
+                  Knowly
+                </p>
                 <p className="eyebrow mt-1.5">Free study workspace</p>
               </div>
             </Link>
@@ -585,15 +587,17 @@ function LoginPage() {
           </div>
 
           <div className="anim-fade-up panel overflow-hidden">
-            <div className="border-b border-border px-6 py-6 sm:px-7">
-              <div className="eyebrow flex items-center gap-2">
+            <div className="border-b-2 border-foreground bg-foreground px-6 py-7 text-background dark:border-border dark:bg-background dark:text-foreground sm:px-7">
+              <div className="eyebrow flex items-center gap-2 text-block-lemon dark:text-muted-foreground">
                 <Lock className="size-3" />
                 Account
               </div>
-              <h1 className="mt-2.5 font-display text-[28px] font-bold leading-tight tracking-tight">
+              <h1 className="mt-2.5 font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] text-background dark:text-foreground">
                 {copy.title}
               </h1>
-              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{copy.subtitle}</p>
+              <p className="mt-2 text-sm leading-6 text-background/70 dark:text-muted-foreground">
+                {copy.subtitle}
+              </p>
             </div>
 
             <div className="space-y-5 p-6 sm:p-7">

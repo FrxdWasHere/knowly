@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
  * input and select on one rhythm, gives touch screens a taller target, and
  * lets Settings > Button size shift the whole ladder in one place. */
 const buttonVariants = cva(
-  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius)-6px)] border border-transparent text-center font-semibold leading-tight transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius)*0.45)] border-[1.5px] border-transparent text-center font-semibold leading-tight transition-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -24,9 +24,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground shadow-sheet hover:-translate-y-px hover:bg-destructive-hover hover:shadow-lift active:translate-y-0 active:shadow-sheet",
         outline:
-          "border-border bg-surface text-foreground shadow-sheet hover:-translate-y-px hover:border-input hover:shadow-lift active:translate-y-0 active:shadow-sheet",
+          "border-foreground bg-surface text-foreground shadow-[3px_3px_0_var(--shadow-ink)] hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0_var(--shadow-ink)] active:translate-x-px active:translate-y-px active:shadow-[1px_1px_0_var(--shadow-ink)] dark:border-border dark:shadow-none dark:hover:shadow-none dark:active:shadow-none",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-surface-hover hover:text-foreground active:translate-y-px active:bg-surface-hover",
+          "border-border bg-secondary text-secondary-foreground hover:border-foreground hover:bg-surface-hover hover:text-foreground active:translate-y-px active:bg-surface-hover dark:hover:border-border",
         ghost:
           "bg-transparent text-muted-foreground hover:bg-surface-2 hover:text-foreground active:translate-y-px active:bg-surface-hover",
         link: "text-primary underline-offset-4 hover:text-primary-hover hover:underline active:scale-[0.98]",

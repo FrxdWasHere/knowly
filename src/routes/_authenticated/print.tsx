@@ -204,7 +204,7 @@ function PrintHubPage() {
         </span>
       </div>
       <div
-        className="print-hide mb-7 flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2 p-1.5 shadow-sheet"
+        className="print-hide sticky top-[4.75rem] z-20 mb-7 flex flex-wrap gap-1.5 rounded-[calc(var(--radius)*0.6)] border-[1.5px] border-border bg-surface p-1.5 shadow-[5px_5px_0_rgba(27,22,16,0.1)] dark:shadow-none"
         role="tablist"
         aria-label="Print types"
       >

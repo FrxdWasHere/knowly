@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
-import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
+import { StudyHeatmap, StudyWeekBars } from "@/components/dashboard/study-heatmap";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
@@ -215,7 +215,7 @@ function Widget({
             <span className="icon-tile size-8 bg-primary/10 text-primary">
               <Icon className="size-4" aria-hidden />
             </span>
-            <span className="truncate">{title}</span>
+            <span className="leading-tight">{title}</span>
           </h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -771,7 +771,7 @@ function Dashboard() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-1">{hello}</p>
-            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-[-0.03em] sm:text-3xl">
+            <h1 className="break-words font-display text-3xl font-bold leading-[0.98] tracking-[-0.04em] sm:text-4xl">
               {todayTitle}
             </h1>
             {(() => {
@@ -1103,6 +1103,7 @@ function Dashboard() {
             <p className="mt-1.5 text-sm text-muted-foreground">
               {formatDuration(progress.studyTimeMs)} studied in total
             </p>
+            <StudyWeekBars dayCounts={progress.studyDays} className="mt-4" />
             <StudyHeatmap dayCounts={progress.studyDays} weeks={16} className="mt-4" />
           </Widget>
         )}

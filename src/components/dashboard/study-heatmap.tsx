@@ -251,3 +251,82 @@ export function StudyHeatmap({
     </figure>
   );
 }
+
+/**
+ * Last seven days ending today, oldest first — the streak widget's
+ * week bars (Phase 3 streak-tracker pattern, reimplemented). Counts
+ * are the real per-day answers; nothing is interpolated, and bar
+ * height scales against the busiest of the seven (floor of 1 so an
+ * all-zero week renders flat rest bars, never NaN heights).
+ */
+export function lastSevenDays(
+  dayCounts: Readonly<Record<string, number>>,
+  today: Date = new Date(),
+): { key: string; count: number; today: boolean; heightPct: number }[] {
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(end);
+    date.setDate(end.getDate() - (6 - index));
+    const key = dayKeyOf(date);
+    const raw = dayCounts[key];
+    const count = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+    return { key, count, today: index === 6 };
+  });
+  const max = Math.max(1, ...days.map((day) => day.count));
+  return days.map((day) => ({ ...day, heightPct: Math.round((day.count / max) * 100) }));
+}
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export function StudyWeekBars({
+  dayCounts,
+  today,
+  className,
+}: {
+  dayCounts: Readonly<Record<string, number>>;
+  today?: Date;
+  className?: string;
+}) {
+  const days = lastSevenDays(dayCounts, today);
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  return (
+    <figure className={cn("min-w-0", className)}>
+      <div
+        className="week-bars"
+        role="img"
+        aria-label={`Questions answered in the last 7 days: ${total} total. ${days
+          .map((day) => `${prettyDay(day.key)} ${day.count}`)
+          .join(", ")}.`}
+      >
+        {days.map((day) => (
+          <span
+            key={day.key}
+            aria-hidden="true"
+            className="week-bar"
+            data-studied={day.count > 0}
+            data-today={day.today}
+            style={{ height: `${Math.max(8, day.heightPct)}%` }}
+            title={`${prettyDay(day.key)}: ${day.count} answered`}
+          />
+        ))}
+      </div>
+      <figcaption className="mt-1.5 flex gap-1.5" aria-hidden="true">
+        {days.map((day) => {
+          const [year, month, date] = day.key.split("-").map(Number);
+          const weekday = WEEKDAY_SHORT[new Date(year ?? 0, (month ?? 1) - 1, date ?? 1).getDay()];
+          return (
+            <span
+              key={day.key}
+              className={cn(
+                "flex-1 text-center font-mono text-[10px] uppercase tracking-wide",
+                day.today ? "font-bold text-primary" : "text-muted-foreground",
+              )}
+            >
+              {weekday?.slice(0, 2)}
+            </span>
+          );
+        })}
+      </figcaption>
+    </figure>
+  );
+}

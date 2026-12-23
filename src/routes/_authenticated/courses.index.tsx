@@ -379,7 +379,7 @@ function CourseCard({ course, view }: { course: Course; view: LibraryView }) {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="truncate font-display text-lg font-semibold tracking-tight">
+                <h2 className="truncate font-display text-[22px] font-bold leading-tight tracking-[-0.03em]">
                   <MathText text={course.title} />
                 </h2>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
