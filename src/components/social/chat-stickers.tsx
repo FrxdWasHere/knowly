@@ -14,7 +14,8 @@
  * Presentational + local fetch state only; sending is the route's job
  * (`sendChatSticker` / `sendChatGif`).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { rovingIndex, useOverlayFocus } from "@/hooks/use-overlay-focus";
 import { Image, Smile, Sticker } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -45,14 +46,24 @@ export function StickerGifPicker({
   const [gifs, setGifs] = useState<GifResult[]>([]);
   const [gifsLoading, setGifsLoading] = useState(false);
   const [gifsError, setGifsError] = useState<string | null>(null);
+  const baseId = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const tablistRef = useRef<HTMLDivElement>(null);
+  // Escape closes and focus returns to the composer button that
+  // opened the picker (previously focus was stranded in a removed
+  // subtree, i.e. dropped to <body>).
+  const dialogRef = useOverlayFocus<HTMLDivElement>({ onClose });
+  // GIF responses can land out of order (slow trending vs a fast
+  // search, or two searches): only the latest request may write.
+  const gifRequestRef = useRef(0);
 
   useEffect(() => {
     if (tab !== "gifs" || !isGifPickerConfigured()) return;
     let cancelled = false;
+    const request = ++gifRequestRef.current;
     setGifsLoading(true);
     setGifsError(null);
     void trendingGifs().then((result) => {
-      if (cancelled) return;
+      if (cancelled || gifRequestRef.current !== request) return;
       setGifsLoading(false);
       if (result.ok) setGifs(result.data);
       else setGifsError(result.message);
@@ -64,13 +75,26 @@ export function StickerGifPicker({
 
   const runSearch = () => {
     if (!isGifPickerConfigured()) return;
+    const request = ++gifRequestRef.current;
     setGifsLoading(true);
     setGifsError(null);
     void searchGifs(query).then((result) => {
+      if (gifRequestRef.current !== request) return;
       setGifsLoading(false);
       if (result.ok) setGifs(result.data);
       else setGifsError(result.message);
     });
+  };
+
+  const TABS: Tab[] = ["stickers", "gifs", "emoji"];
+  const onTablistKeyDown = (event: React.KeyboardEvent) => {
+    const next = rovingIndex(event.key, TABS.indexOf(tab), TABS.length, "horizontal");
+    if (next === null) return;
+    event.preventDefault();
+    setTab(TABS[next]);
+    tablistRef.current
+      ?.querySelectorAll<HTMLElement>('[role="tab"]')
+      [next]?.focus({ preventScroll: true });
   };
 
   const tabButton = (id: Tab, label: string, icon: ReactNode) => (
@@ -78,7 +102,10 @@ export function StickerGifPicker({
       key={id}
       type="button"
       role="tab"
+      id={`${baseId}-tab-${id}`}
+      aria-controls={`${baseId}-panel-${id}`}
       aria-selected={tab === id}
+      tabIndex={tab === id ? 0 : -1}
       onClick={() => setTab(id)}
       className={cn(
         "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
@@ -94,14 +121,18 @@ export function StickerGifPicker({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label="Stickers, GIFs and emoji"
-      className="anim-pop w-80 max-w-[calc(100vw-2rem)] rounded-[24px] border border-border bg-surface p-3 shadow-float"
+      tabIndex={-1}
+      className="anim-pop max-h-[calc(100dvh-2rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[24px] border border-border bg-surface p-3 shadow-float outline-none"
     >
       <div
+        ref={tablistRef}
         className="mb-3 flex gap-1 rounded-full border border-border bg-surface-2 p-1"
         role="tablist"
         aria-label="Picker tabs"
+        onKeyDown={onTablistKeyDown}
       >
         {tabButton("stickers", "Stickers", <Sticker className="size-3.5" aria-hidden />)}
         {tabButton("gifs", "GIFs", <Image className="size-3.5" aria-hidden />)}
@@ -112,7 +143,8 @@ export function StickerGifPicker({
         <div
           className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto"
           role="tabpanel"
-          aria-label="Stickers"
+          id={`${baseId}-panel-stickers`}
+          aria-labelledby={`${baseId}-tab-stickers`}
         >
           {CHAT_STICKERS.map((sticker) => (
             <button
@@ -130,7 +162,12 @@ export function StickerGifPicker({
       )}
 
       {tab === "gifs" && (
-        <div role="tabpanel" aria-label="GIFs">
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel-gifs`}
+          aria-labelledby={`${baseId}-tab-gifs`}
+          aria-busy={gifsLoading || undefined}
+        >
           {!isGifPickerConfigured() ? (
             <p className="panel-quiet px-4 py-3.5 text-sm leading-6 text-muted-foreground">
               GIFs need a Tenor API key. Add{" "}
@@ -172,7 +209,9 @@ export function StickerGifPicker({
                 </button>
               </div>
               {gifsLoading ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Loading GIFs…</p>
+                <p className="py-6 text-center text-sm text-muted-foreground" role="status">
+                  Loading GIFs…
+                </p>
               ) : gifsError ? (
                 <p
                   className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3.5 text-sm leading-6 text-destructive"
@@ -214,7 +253,8 @@ export function StickerGifPicker({
         <div
           className="grid max-h-60 grid-cols-6 gap-1 overflow-y-auto"
           role="tabpanel"
-          aria-label="Emoji"
+          id={`${baseId}-panel-emoji`}
+          aria-labelledby={`${baseId}-tab-emoji`}
         >
           {CUSTOM_EMOJI_GRID.map((emoji) => (
             <button

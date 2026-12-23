@@ -54,7 +54,7 @@ describe("sidebar stays docked to the left", () => {
     // offset mechanism; a fixed rail would need a matching margin.
     expect(classes).toContain("shrink-0");
     expect(classes).not.toContain("fixed");
-    expect(SOURCE).toContain('className="relative z-10 flex min-w-0 flex-1 flex-col"');
+    expect(SOURCE).toContain('"relative z-10 flex min-w-0 flex-1 flex-col"');
   });
 
   it("keeps the collapsed, expanded and course widths", () => {

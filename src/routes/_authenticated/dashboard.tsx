@@ -29,6 +29,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
+import { Sparkline } from "@/components/ui/sparkline";
+import { Tooltip } from "@/components/ui/tooltip";
 import { StudyHeatmap, StudyWeekBars } from "@/components/dashboard/study-heatmap";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
@@ -206,7 +208,7 @@ function Widget({
             type="button"
             {...chrome.gripProps}
             className={cn(
-              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
             )}
           >
             <GripVertical className="size-4" />
@@ -221,27 +223,30 @@ function Widget({
         <div className="flex shrink-0 items-center gap-1">
           {actions}
           {chrome.manualSize && (
+            <Tooltip label="Reset to auto size">
+              <button
+                type="button"
+                aria-label={`Reset ${title} to auto size`}
+                onClick={chrome.onResetSize}
+                className={cn(
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+                )}
+              >
+                <RotateCcw className="size-3.5" />
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip label={`Hide ${title}`}>
             <button
-              type="button"
-              aria-label={`Reset ${title} to auto size`}
-              title="Reset to auto size"
-              onClick={chrome.onResetSize}
+              aria-label={`Hide ${title} widget`}
+              onClick={() => onHide(id)}
               className={cn(
-                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
               )}
             >
-              <RotateCcw className="size-3.5" />
+              <EyeOff className="size-3.5" />
             </button>
-          )}
-          <button
-            aria-label={`Hide ${title} widget`}
-            onClick={() => onHide(id)}
-            className={cn(
-              "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
-            )}
-          >
-            <EyeOff className="size-3.5" />
-          </button>
+          </Tooltip>
         </div>
       </div>
       <section className="dashboard-widget-body">{children}</section>
@@ -249,7 +254,7 @@ function Widget({
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-surface-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -804,7 +809,7 @@ function Dashboard() {
                   aria-label="Customise launcher apps"
                   title="Customise launcher apps"
                   onClick={openLauncherEditor}
-                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                 >
                   <Pencil className="size-3.5" aria-hidden /> Customise
                 </button>
@@ -1094,22 +1099,40 @@ function Dashboard() {
             chrome={chromeFor("activity")}
           >
             {history.length ? (
-              <ul className="space-y-2">
-                {history.slice(0, 5).map((h) => (
-                  <li
-                    key={h.id}
-                    className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
-                  >
-                    <span className="truncate">
-                      <span className="font-semibold capitalize">{h.mode}</span> ·{" "}
-                      {h.deckTitles.join(", ") || "Mixed"}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {h.correct}/{h.answered} · +{h.xpEarned} XP
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {history.filter((h) => h.answered > 0).length >= 2 && (
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Accuracy, last {Math.min(12, history.filter((h) => h.answered > 0).length)}{" "}
+                      sessions
+                    </p>
+                    <Sparkline
+                      label={`Session accuracy trend across your last ${Math.min(12, history.filter((h) => h.answered > 0).length)} sessions`}
+                      values={history
+                        .filter((h) => h.answered > 0)
+                        .slice(0, 12)
+                        .reverse()
+                        .map((h) => Math.round((h.correct / h.answered) * 100))}
+                    />
+                  </div>
+                )}
+                <ul className="space-y-2">
+                  {history.slice(0, 5).map((h) => (
+                    <li
+                      key={h.id}
+                      className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
+                    >
+                      <span className="truncate">
+                        <span className="font-semibold capitalize">{h.mode}</span> ·{" "}
+                        {h.deckTitles.join(", ") || "Mixed"}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {h.correct}/{h.answered} · +{h.xpEarned} XP
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : (
               <EmptyState
                 compact

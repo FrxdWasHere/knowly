@@ -320,3 +320,20 @@ already in the dependency tree.
 Explicitly not used: React Bits, Animate UI and Canvas UI (MIT +
 Commons Clause), Aceternity (proprietary) — inspiration at most, and
 nothing from them is in the app.
+
+## Phase 3 primitives (23 Dec 2026)
+
+Modern-element pass, everywhere via shared primitives — zero new
+dependencies (Motion deferred, Recharts skipped for hand SVG,
+TanStack Table only for a true grid; Aceternity/Magic/21st patterns
+reimplemented, never vendored). New in `src/components/ui/`: `Table`
+(semantic, mono headers, tabular numerals), `SegmentedControl`
+(radiogroup, roving tabindex), `Tooltip` (hover + focus, aria-hidden
+echo of the control's name), `Checkbox` / `NativeSelect` (native
+semantics, Input dress), `Separator`, `Sparkline` (real values only,
+renders nothing under two points), `Field` (label/hint/error with
+aria-describedby + aria-invalid wiring), `Breadcrumb`. The base
+layer also dresses every native select/checkbox/radio/range in the
+app (utilities win; papers/prints excluded), and text-entry
+primitives carry an `aria-invalid` dress. Full route-by-route ledger:
+`docs/design-polish-ledger.md`.

@@ -126,7 +126,13 @@ export function SrsDashboardWidget({
         {/* 7 day forecast */}
         <div className="min-w-0 border-t border-border pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
           <p className="eyebrow">Next 7 days</p>
-          <div className="mt-2 grid grid-cols-7 items-end gap-1.5">
+          <p className="sr-only">
+            {days
+              .map((d) => `${d.label}: ${d.count} card${d.count === 1 ? "" : "s"} due`)
+              .join(". ")}
+            .
+          </p>
+          <div className="mt-2 grid grid-cols-7 items-end gap-1.5" aria-hidden="true">
             {days.map((d) => (
               <div key={d.key} className="flex min-w-0 flex-col items-center gap-1">
                 <span className="text-[10px] text-muted-foreground">{d.count || ""}</span>

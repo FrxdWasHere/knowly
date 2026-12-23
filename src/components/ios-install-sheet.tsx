@@ -36,7 +36,11 @@ export function IosInstallSheet() {
 
   return (
     <div
-      role="dialog"
+      // Non-modal by design (it never blocks studying and must not
+      // steal focus when it appears), so it is a labelled region,
+      // not a dialog: claiming dialog semantics without focus
+      // management misleads assistive tech about what Tab will do.
+      role="region"
       aria-label="Install Knowly on your iPhone"
       className="panel fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md p-6 shadow-float sm:inset-x-auto sm:right-4 sm:w-[26rem]"
     >
@@ -59,7 +63,7 @@ export function IosInstallSheet() {
           aria-label="Dismiss install help"
           className="hit-44 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2"
         >
-          <X className="size-4" />
+          <X className="size-4" aria-hidden />
         </button>
       </div>
       <ol className="mt-3 space-y-2">

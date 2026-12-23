@@ -177,7 +177,12 @@ function FormatPage() {
               <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
                 Field reference
               </h2>
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                tabIndex={0}
+                role="region"
+                aria-label="Field reference table"
+              >
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
@@ -251,7 +256,12 @@ function FormatPage() {
               <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
                 Course field reference
               </h2>
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                tabIndex={0}
+                role="region"
+                aria-label="Course field reference table"
+              >
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
@@ -325,7 +335,12 @@ function FormatPage() {
               <h2 className="border-b border-border px-6 py-5 font-display text-lg font-semibold tracking-[-0.01em]">
                 Module field reference
               </h2>
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                tabIndex={0}
+                role="region"
+                aria-label="Module field reference table"
+              >
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface-2/60 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>

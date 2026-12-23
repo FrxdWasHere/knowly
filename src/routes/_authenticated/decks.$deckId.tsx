@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Star,
@@ -20,6 +20,7 @@ import {
   Wrench,
   ShieldCheck,
   ShieldAlert,
+  MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
@@ -103,6 +104,66 @@ function DeckDetailRoute() {
     <AppPage>
       <DeckDetail key={deckId} />
     </AppPage>
+  );
+}
+
+/**
+ * Overflow menu for the deck header's secondary actions (share, publish,
+ * favourite, export, delete). The header used to show all eleven actions
+ * at once in four rows with two red primaries, squeezing the title; now
+ * one primary (Review due / Study) leads, study modes stay visible as
+ * secondaries, and everything else lives here. Escape closes and returns
+ * focus to the trigger; choosing an item closes the menu.
+ */
+function DeckActionsMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <Button
+        ref={triggerRef}
+        variant="outline"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="More deck actions"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <MoreHorizontal /> More
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="More deck actions"
+          className="anim-fade-in absolute right-0 z-40 mt-2 flex w-60 flex-col gap-1 rounded-2xl border border-border bg-surface p-2 shadow-float [&_button]:w-full [&_button]:justify-start"
+          onClick={(event) => {
+            if ((event.target as Element).closest("button, a")) setOpen(false);
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -246,51 +307,6 @@ function DeckDetail() {
         description={`${deck.questions.length} questions · ${pct}% mastered`}
         action={
           <div className="flex flex-wrap gap-2">
-            <ShareButton
-              resourceType="deck"
-              resourceId={deck.id}
-              title={deck.title}
-              payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
-            />
-            <SendToChatButton
-              resourceType="deck"
-              resourceId={deck.id}
-              title={deck.title}
-              payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
-            />
-            <PopoutButton />
-            {isSocialConfigured() && user ? (
-              published ? (
-                <Button
-                  variant="outline"
-                  onClick={() => setUnpublishOpen(true)}
-                  disabled={publishBusy}
-                >
-                  <Globe /> Published — unpublish
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={() => void handlePublish()}
-                  disabled={publishBusy}
-                >
-                  <Globe /> {publishBusy ? "Publishing…" : "Publish to library"}
-                </Button>
-              )
-            ) : null}
-            <Button
-              variant="outline"
-              onClick={() => updateDeck(deck.id, { favorite: !deck.favorite })}
-            >
-              <Star className={cn(deck.favorite && "fill-primary text-primary")} />
-              {deck.favorite ? "Favorited" : "Favorite"}
-            </Button>
-            <Button variant="outline" onClick={exportDeck}>
-              <Download /> Export
-            </Button>
-            <Button variant="outline" onClick={() => setDeleteOpen(true)}>
-              <Trash2 /> Delete
-            </Button>
             {srs.due > 0 && (
               <Button className="press" asChild>
                 <Link to="/review" search={{ deck: deck.id }}>
@@ -311,7 +327,7 @@ function DeckDetail() {
                 <Play /> {learningPathStats?.currentStage ? "Continue path" : "Study"}
               </Link>
             </Button>
-            <Button className="press" asChild>
+            <Button variant="secondary" asChild>
               <Link to="/arena/$deckId" params={{ deckId: deck.id }}>
                 <Swords /> Arena mode
               </Link>
@@ -319,12 +335,12 @@ function DeckDetail() {
             <Button variant="outline" onClick={() => openImportPanel({ deckId: deck.id })}>
               <Plus /> Add questions
             </Button>
-            <Button variant="secondary" asChild>
+            <Button variant="outline" asChild>
               <Link to="/quiz" search={{ deckId: deck.id }}>
                 <BrainCircuit /> Quiz
               </Link>
             </Button>
-            <Button variant="secondary" onClick={() => setExamOpen(true)}>
+            <Button variant="outline" onClick={() => setExamOpen(true)}>
               <FileText /> Exam
             </Button>
             <Button variant="outline" asChild>
@@ -332,6 +348,57 @@ function DeckDetail() {
                 <Layers /> Flashcards
               </Link>
             </Button>
+            <DeckActionsMenu>
+              <ShareButton
+                resourceType="deck"
+                resourceId={deck.id}
+                title={deck.title}
+                payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
+              />
+              <SendToChatButton
+                resourceType="deck"
+                resourceId={deck.id}
+                title={deck.title}
+                payload={buildDeckShareSnapshot(deck, state.settings.documentTheme)}
+              />
+              <PopoutButton />
+              {isSocialConfigured() && user ? (
+                published ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setUnpublishOpen(true)}
+                    disabled={publishBusy}
+                  >
+                    <Globe /> Published — unpublish
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    onClick={() => void handlePublish()}
+                    disabled={publishBusy}
+                  >
+                    <Globe /> {publishBusy ? "Publishing…" : "Publish to library"}
+                  </Button>
+                )
+              ) : null}
+              <Button
+                variant="ghost"
+                onClick={() => updateDeck(deck.id, { favorite: !deck.favorite })}
+              >
+                <Star className={cn(deck.favorite && "fill-primary text-primary")} />
+                {deck.favorite ? "Favorited" : "Favorite"}
+              </Button>
+              <Button variant="ghost" onClick={exportDeck}>
+                <Download /> Export
+              </Button>
+              <Button
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 /> Delete
+              </Button>
+            </DeckActionsMenu>
           </div>
         }
       />

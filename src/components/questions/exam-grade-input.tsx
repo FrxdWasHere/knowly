@@ -47,7 +47,12 @@ function Stimulus({ question }: { question: Question }) {
         </div>
       )}
       {question.stimulusTable && (
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          tabIndex={0}
+          role="region"
+          aria-label="Question table"
+        >
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr>
@@ -599,7 +604,12 @@ export function ExamGradeInput({
       return (
         <div>
           <Stimulus question={question} />
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            tabIndex={0}
+            role="region"
+            aria-label="Answer grid"
+          >
             <table className="border-collapse text-sm">
               <thead>
                 <tr>

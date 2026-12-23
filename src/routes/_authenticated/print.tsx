@@ -204,7 +204,7 @@ function PrintHubPage() {
         </span>
       </div>
       <div
-        className="print-hide sticky top-[4.75rem] z-20 mb-7 flex flex-wrap gap-1.5 rounded-[calc(var(--radius)*0.6)] border-[1.5px] border-border bg-surface p-1.5 shadow-[5px_5px_0_rgba(27,22,16,0.1)] dark:shadow-none"
+        className="print-hide sticky top-[4.75rem] z-20 mb-7 grid grid-cols-2 gap-1.5 rounded-[calc(var(--radius)*0.6)] border-[1.5px] border-border bg-surface p-1.5 shadow-[5px_5px_0_rgba(27,22,16,0.1)] dark:shadow-none sm:flex sm:flex-wrap"
         role="tablist"
         aria-label="Print types"
       >
@@ -216,7 +216,11 @@ function PrintHubPage() {
               key={tab.id}
               asChild
               variant={active ? "default" : "ghost"}
-              className={active ? "min-h-11 shadow-sheet" : "min-h-11 text-muted-foreground"}
+              className={
+                active
+                  ? "min-h-11 justify-center shadow-sheet"
+                  : "min-h-11 justify-center text-muted-foreground"
+              }
               role="tab"
               aria-selected={active}
               title={tab.hint}
@@ -521,7 +525,7 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   return (
     <div>
       {!pickedRow ? (
-        <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <div className="print-hide grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           {picker(
             `${tab.hint} — search, pick one, and the options appear below with a live preview.`,
           )}
@@ -1018,7 +1022,7 @@ function PrintExamPage() {
         </div>
       </div>
 
-      <div className="print-hide grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <div className="print-hide grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <div className="space-y-6">
           <section className="panel p-6">
             {fromPaper ? (

@@ -224,7 +224,10 @@ export function ChatMarkdown({ body, profilesByUsername, onMentionClick }: ChatM
           return (
             <pre
               key={`block-${blockIndex}`}
-              className="my-2 overflow-x-auto rounded-2xl border border-border bg-surface-2 p-4 text-[13px] leading-5"
+              tabIndex={0}
+              role="region"
+              aria-label="Code block"
+              className="my-2 overflow-x-auto rounded-2xl border border-border bg-surface-2 p-4 text-[13px] leading-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <code className="font-mono">{block.text}</code>
             </pre>

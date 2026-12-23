@@ -37,6 +37,7 @@ import { getProfilesByIds } from "@/lib/social/profiles";
 import type { Friendship, SocialProfile } from "@/lib/social/types";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { useAuth } from "@/store/auth-context";
+import { useOverlayFocus } from "@/hooks/use-overlay-focus";
 
 export interface ProfilePopoverAnchor {
   /** Fixed-position left edge, already clamped to the viewport. */
@@ -57,7 +58,14 @@ export function anchorProfilePopover(clientX: number, clientY: number): ProfileP
     Math.max(8, clientX - width / 2),
     Math.max(8, window.innerWidth - width - 8),
   );
-  const top = Math.min(Math.max(8, clientY + 8), Math.max(8, window.innerHeight - 320));
+  // The card caps at calc(100dvh - 2rem) and scrolls inside, so the
+  // top must leave that much room: anchoring near the bottom of a
+  // short viewport (landscape phone, 320px wide) used to push the
+  // action row past the fold with no way to reach it.
+  const top = Math.min(
+    Math.max(8, clientY + 8),
+    Math.max(8, window.innerHeight - Math.min(560, window.innerHeight - 16)),
+  );
   return { left, top };
 }
 
@@ -143,13 +151,9 @@ export function ProfilePopover({
     };
   }, [userId]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Modal focus contract: focus moves in on open, Tab stays inside,
+  // Escape closes, and focus returns to the avatar that opened it.
+  const dialogRef = useOverlayFocus<HTMLDivElement>({ onClose, modal: true });
 
   const isSelf = myId !== null && myId === userId;
   const status = friendship?.status ?? null;
@@ -235,19 +239,30 @@ export function ProfilePopover({
   };
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-label="Profile">
+    <div className="fixed inset-0 z-50">
+      {/* Backdrop is a pointer affordance only: the dialog carries the
+          semantics and its own labelled Close button, so this layer
+          stays out of the tab order and the accessibility tree
+          (previously two identical "Close profile" stops). */}
       <button
         type="button"
-        aria-label="Close profile"
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-black/40"
       />
       <div
-        className="anim-fade-in absolute max-h-[calc(100dvh-2rem)] w-[min(21rem,calc(100vw-1rem))] overflow-y-auto rounded-[28px] shadow-overlay"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Profile: ${fallbackName}`}
+        aria-busy={loading || undefined}
+        tabIndex={-1}
+        className="anim-fade-in absolute max-h-[calc(100dvh-2rem)] w-[min(21rem,calc(100vw-1rem))] overflow-y-auto rounded-[28px] shadow-overlay outline-none"
         style={{ left: anchor.left, top: anchor.top }}
       >
         {loading ? (
-          <div className="panel p-6 text-center text-sm text-muted-foreground">
+          <div className="panel p-6 text-center text-sm text-muted-foreground" role="status">
             Loading profile…
           </div>
         ) : (

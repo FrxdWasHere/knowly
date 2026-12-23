@@ -59,7 +59,7 @@
  * badge renders. "Someone" is deliberate: it says the person is
  * unknown, where "Friend" used to pretend otherwise.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -1366,7 +1366,7 @@ function ChatMessageRow({
             <button
               type="button"
               onClick={() => onOpenThread(message)}
-              className="inline-flex min-h-9 items-center rounded-full px-2.5 font-semibold text-primary transition-colors hover:bg-primary/10"
+              className="inline-flex min-h-11 items-center rounded-full px-2.5 font-semibold text-primary transition-colors hover:bg-primary/10"
             >
               View replies ({replyCount([...(messagesById?.values() ?? [])], message.id)})
             </button>
@@ -1379,7 +1379,13 @@ function ChatMessageRow({
       <div
         className={cn(
           "absolute -top-3 right-4 flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-float transition-opacity focus-within:opacity-100",
-          toolbarRaised ? "z-30 md:opacity-100" : "z-10 md:opacity-0 md:group-hover:opacity-100",
+          // Hidden must also mean unclickable, and hover:none
+          // tablets (768/1024 touch) get it visible outright —
+          // opacity-0 alone left invisible tap targets over the
+          // message text.
+          toolbarRaised
+            ? "z-30 md:opacity-100"
+            : "z-10 md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto [@media(hover:none)]:opacity-100",
         )}
       >
         <div className="relative">
@@ -1387,8 +1393,9 @@ function ChatMessageRow({
             type="button"
             onClick={() => setReactionPickerOpen((v) => !v)}
             aria-label="React to this message"
+            aria-haspopup="dialog"
             aria-expanded={reactionPickerOpen}
-            className="press inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+            className="press inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Smile className="size-3" aria-hidden />
           </button>
@@ -1420,7 +1427,7 @@ function ChatMessageRow({
             type="button"
             onClick={() => onReport(message)}
             aria-label="Report message"
-            className="press inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-primary"
+            className="press inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-paper hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-primary"
           >
             <Flag className="size-3" aria-hidden />
             <span className="hidden sm:inline">Report</span>
@@ -1897,6 +1904,7 @@ export function ChatComposer({
   const [activeIndex, setActiveIndex] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const mentionListboxId = `mention-listbox-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
 
   // Clear a stale @mention popup when the composer is emptied (e.g. by
   // sending via the Send button while the popup was open).
@@ -1945,6 +1953,7 @@ export function ChatComposer({
       {popupOpen && (
         <div
           role="listbox"
+          id={mentionListboxId}
           aria-label="Mention a member"
           className="anim-pop absolute bottom-full left-0 right-0 mb-2 max-h-72 overflow-y-auto rounded-[24px] border border-border bg-surface p-2 shadow-float"
         >
@@ -1953,6 +1962,11 @@ export function ChatComposer({
               key={profile.id}
               type="button"
               role="option"
+              id={`${mentionListboxId}-option-${index}`}
+              // Combobox pattern: focus stays in the textarea and
+              // aria-activedescendant names the active option, so
+              // options are not separate Tab stops.
+              tabIndex={-1}
               aria-selected={index === activeIndex}
               onMouseDown={(event) => {
                 // Keep focus in the textarea: a click must not blur it
@@ -2014,6 +2028,7 @@ export function ChatComposer({
         onClick={() => setPickerOpen((v) => !v)}
         disabled={disabled || sending}
         aria-label="Stickers, GIFs and emoji"
+        aria-haspopup="dialog"
         aria-expanded={pickerOpen}
         className="press grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
       >
@@ -2109,6 +2124,11 @@ export function ChatComposer({
         disabled={disabled || sending}
         className="min-h-11 resize-none border-0 bg-transparent px-2 py-2.5 shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0"
         aria-label="Message"
+        role="combobox"
+        aria-expanded={popupOpen}
+        aria-controls={popupOpen ? mentionListboxId : undefined}
+        aria-activedescendant={popupOpen ? `${mentionListboxId}-option-${activeIndex}` : undefined}
+        aria-autocomplete="list"
       />
       {value.length > 0 && (
         <span

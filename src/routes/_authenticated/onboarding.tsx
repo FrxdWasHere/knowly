@@ -1425,6 +1425,7 @@ function Onboarding() {
                         <div className="space-y-1.5">
                           <Label className="text-xs">Level (shown to friends)</Label>
                           <select
+                            aria-label="Level (shown to friends)"
                             value={settings.gradeLevel}
                             onChange={(e) => updateSettings({ gradeLevel: e.target.value })}
                             className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
@@ -2155,6 +2156,7 @@ function Onboarding() {
                                 <div className="space-y-1.5">
                                   <Label className="text-xs">Challenge</Label>
                                   <select
+                                    aria-label="Challenge"
                                     value={
                                       duelFriendId ||
                                       (firstMoment.kind === "duel"
@@ -2175,6 +2177,7 @@ function Onboarding() {
                                 <div className="space-y-1.5">
                                   <Label className="text-xs">On deck</Label>
                                   <select
+                                    aria-label="On deck"
                                     value={
                                       duelDeckId ||
                                       (firstMoment.kind === "duel"
@@ -2237,6 +2240,7 @@ function Onboarding() {
                               <div className="space-y-1.5">
                                 <Label className="text-xs">Deck for the room</Label>
                                 <select
+                                  aria-label="Deck for the room"
                                   value={roomDeckId || suggestedDuelDeck?.id || ""}
                                   onChange={(e) => setRoomDeckId(e.target.value)}
                                   className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"

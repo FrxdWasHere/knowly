@@ -687,7 +687,7 @@ function CourseLessonPage() {
                     {/* Objectives — flowing section, no card (module reader parity).
                   The outline links here via #objectives. */}
                     {lesson.objectives.length > 0 && (
-                      <section className="panel-quiet mb-10 p-5 sm:p-6">
+                      <section className="mb-10 border-l-[3px] border-primary/60 py-1 pl-5 sm:pl-6">
                         <h2
                           id="objectives"
                           className="scroll-mt-24 font-display text-xl font-semibold tracking-tight"

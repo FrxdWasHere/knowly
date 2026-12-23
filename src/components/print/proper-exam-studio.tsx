@@ -107,7 +107,7 @@ export function ProperExamPrintStudio({
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
       <div className="space-y-4 print:hidden">
         {sidebarTop}
         <PrintBasePanel

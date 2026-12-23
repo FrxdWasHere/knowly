@@ -585,11 +585,13 @@ export function AppShell({
     "press relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
   const mobileMoreItemClass =
     "press relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-surface-2 data-[status=active]:font-semibold data-[status=active]:text-foreground";
-  const renderMobileItem = (item: NavItem, key: string, className: string) => {
+  const renderMobileItem = (item: NavItem, key: string, className: string, compact = false) => {
     const label = (
       <>
         <item.icon className="size-4 shrink-0" />
-        <span className="truncate">{item.label}</span>
+        <span className="max-w-full truncate">
+          {compact ? (item.shortLabel ?? item.label) : item.label}
+        </span>
         {item.to === "/review" && dueCount > 0 && (
           <span className="absolute right-2 top-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground">
             {dueCount > 99 ? "99+" : dueCount}
@@ -881,7 +883,16 @@ export function AppShell({
         )}
       </aside>
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+      <div
+        className={cn(
+          "relative z-10 flex min-w-0 flex-1 flex-col",
+          // Full-bleed (chat) owns the viewport height: without a definite
+          // height here, main's flex-1/min-h-0 resolves against content
+          // height, the thread list stretched the page to ~2200px, and
+          // the empty state centred far below the fold (blank right half).
+          fullBleed && "h-dvh min-h-0",
+        )}
+      >
         <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-2 border-b-[1.5px] border-border bg-background/90 px-3 py-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur sm:px-4 md:px-5 lg:px-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2 md:hidden">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface-2">
@@ -1036,7 +1047,7 @@ export function AppShell({
             className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-float"
           >
             {mobilePrimaryItems.map((item) =>
-              renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass),
+              renderMobileItem(item, `${item.to}-${item.label}`, mobilePillClass, true),
             )}
             {showMobileMore && (
               <button
@@ -1555,7 +1566,7 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-5 flex flex-col gap-2.5 border-b-2 border-foreground pb-4 sm:mb-6 sm:gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-5">
+    <div className="anim-fade-up mb-5 flex flex-col gap-2.5 border-b-2 border-foreground pb-4 sm:mb-6 sm:gap-3 xl:flex-row xl:items-end xl:justify-between xl:gap-5">
       <div className="min-w-0 flex-1">
         <span aria-hidden className="mb-2.5 block h-1.5 w-14 rounded-full bg-primary" />
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
@@ -1569,7 +1580,7 @@ export function PageHeader({
         )}
       </div>
       {action && (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[45%] lg:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:max-w-[55%] xl:justify-end">
           {action}
         </div>
       )}

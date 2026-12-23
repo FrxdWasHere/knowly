@@ -47,6 +47,9 @@ import { openImportPanel } from "@/lib/import-panel";
 export interface NavItem {
   to: string;
   label: string;
+  /** Compact label for the mobile bottom-nav pill, where the full label
+   * would run into its neighbours (Daily Review / Deck Library). */
+  shortLabel?: string;
   icon: LucideIcon;
   exact: boolean;
   active?: boolean;
@@ -245,6 +248,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         to: "/decks",
         label: "Deck Library",
+        shortLabel: "Decks",
         icon: Library,
         exact: false,
         hint: "Due counts & mastery",
@@ -317,6 +321,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         to: "/review",
         label: "Daily Review",
+        shortLabel: "Review",
         icon: Brain,
         exact: false,
         hint: "Due cards on your schedule",

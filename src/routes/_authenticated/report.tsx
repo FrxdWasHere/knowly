@@ -6,7 +6,15 @@ import { PageHeader } from "@/components/app-shell";
 import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useKnowly } from "@/store/knowly";
 import { dayKey } from "@/lib/answers";
 
@@ -130,26 +138,28 @@ function ReportPage() {
         />
 
         <div className="panel mb-8 flex flex-wrap items-end gap-4 p-6">
-          <div className="grid gap-2">
-            <Label htmlFor="rep-from">From</Label>
-            <Input
-              id="rep-from"
-              type="date"
-              value={from}
-              max={to}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="rep-to">To</Label>
-            <Input
-              id="rep-to"
-              type="date"
-              value={to}
-              min={from}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </div>
+          <Field label="From">
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                value={from}
+                max={to}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="To">
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                value={to}
+                min={from}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            )}
+          </Field>
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -213,6 +223,12 @@ function ReportPage() {
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">
                   Questions per day
                 </h3>
+                {/* Text alternative: the bars were aria-hidden with
+                    only title tooltips, so the per-day counts were
+                    unavailable to screen readers (and touch). */}
+                <p className="sr-only">
+                  {daily.map(([day, n]) => `${isoDate(day)}: ${n} questions`).join(". ")}.
+                </p>
                 <div className="mt-3 flex h-28 items-end gap-1" aria-hidden="true">
                   {daily.map(([day, n]) => (
                     <div
@@ -229,32 +245,37 @@ function ReportPage() {
             {perDeck.length > 0 && (
               <section className="mt-8">
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">By deck</h3>
-                <div className="overflow-x-auto">
-                  <table className="mt-3 w-full text-sm">
-                    <thead>
-                      <tr className="text-left text-xs text-muted-foreground">
-                        <th className="pb-2">Deck</th>
-                        <th className="pb-2">Sessions</th>
-                        <th className="pb-2">Answered</th>
-                        <th className="pb-2">Accuracy</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                <div
+                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Sessions by deck table"
+                >
+                  <Table className="mt-3">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="pl-0">Deck</TableHead>
+                        <TableHead>Sessions</TableHead>
+                        <TableHead>Answered</TableHead>
+                        <TableHead>Accuracy</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {perDeck.map(([title, v]) => (
-                        <tr key={title} className="border-t border-border/70 print:border-gray-300">
-                          <td className="max-w-[46vw] break-words py-2 pr-3 font-medium">
+                        <TableRow key={title} className="print:border-gray-300">
+                          <TableCell className="max-w-[46vw] break-words pl-0 font-medium">
                             {title}
-                          </td>
-                          <td className="py-2">{v.sessions}</td>
-                          <td className="py-2">{v.answered}</td>
-                          <td className="py-2">
+                          </TableCell>
+                          <TableCell>{v.sessions}</TableCell>
+                          <TableCell>{v.answered}</TableCell>
+                          <TableCell>
                             {v.answered ? Math.round((v.correct / v.answered) * 100) : 0}%
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </TableBody>
+                  </Table>
+                </div>{" "}
               </section>
             )}
           </>

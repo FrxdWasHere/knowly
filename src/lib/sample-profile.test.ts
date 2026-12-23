@@ -18,6 +18,18 @@ describe("buildSampleProfile", () => {
     expect(profile.papers.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("seeds a Proper Exam so the demo can eyeball simulated papers", () => {
+    // Visual QA (23 Dec 2026) reported zero demo exams; the seed carries
+    // the sample paper and this pins it so it cannot silently drop out.
+    expect(profile.exams.length).toBeGreaterThanOrEqual(1);
+    const sample = profile.exams.find((exam) => exam.id === "exam-sample-proper");
+    expect(sample).toBeDefined();
+    expect(sample?.sections.length).toBeGreaterThanOrEqual(1);
+    expect(
+      sample?.sections.reduce((sum, section) => sum + section.questions.length, 0),
+    ).toBeGreaterThanOrEqual(1);
+  });
+
   it("has long-form course and standalone lesson content", () => {
     const courseText = profile.courses.flatMap((course) =>
       course.modules.flatMap((module) => module.lessons.flatMap((lesson) => lesson.blocks)),
