@@ -320,6 +320,9 @@ export function checkInteractive(q: Question, given: string): boolean {
     try {
       const got = (JSON.parse(given) as string[]).map(norm).sort();
       const expected = (q.grid?.correct ?? []).map(norm).sort();
+      // Fail closed: no correct cells means a malformed question, and
+      // "[]" must not auto-pass it (same rule as essay/flashcard).
+      if (!expected.length) return false;
       return JSON.stringify(got) === JSON.stringify(expected);
     } catch {
       return false;
@@ -328,18 +331,24 @@ export function checkInteractive(q: Question, given: string): boolean {
   if (q.type === "practical-task") {
     try {
       const checked = JSON.parse(given) as number[];
-      return (q.checklist ?? []).every((_, i) => checked.includes(i));
+      const checklist = q.checklist ?? [];
+      if (!checklist.length) return false;
+      return checklist.every((_, i) => checked.includes(i));
     } catch {
       return false;
     }
   }
   if (q.type === "confidence-mc" || q.type === "odd-one-out") {
-    return norm(decodeCompoundAnswer(given)[0] ?? "") === norm(q.answer);
+    const choice = norm(decodeCompoundAnswer(given)[0] ?? "");
+    // An empty choice against an empty (malformed) answer is not a hit.
+    return choice !== "" && choice === norm(q.answer);
   }
   if (q.type === "two-tier") {
     const [first, second] = decodeCompoundAnswer(given);
+    const firstNorm = norm(first ?? "");
     return (
-      norm(first ?? "") === norm(q.answer) &&
+      firstNorm !== "" &&
+      firstNorm === norm(q.answer) &&
       (!q.tier2 || norm(second ?? "") === norm(q.tier2.answer))
     );
   }

@@ -33,23 +33,29 @@ export function splitDeckGroups(
   pickedTags: string[],
 ): SplitGroup[] {
   if (mode === "tags") {
-    const assigned = new Set<string>();
+    // Partition by position, not question id: a deck carrying two cards
+    // under one id (hand-edited / imported) used to lose the second copy
+    // entirely — assigned by id, then excluded from the "other" rest too.
+    const assigned = new Set<number>();
     const groups = pickedTags.map((tag) => ({
       title: `${deck.title} — ${tag}`,
       tags: [tag],
-      questions: deck.questions.filter((q) => {
-        if (assigned.has(q.id) || !(q.tags ?? []).includes(tag)) return false;
-        assigned.add(q.id);
+      questions: deck.questions.filter((q, index) => {
+        if (assigned.has(index) || !(q.tags ?? []).includes(tag)) return false;
+        assigned.add(index);
         return true;
       }),
     }));
-    const rest = deck.questions.filter((q) => !assigned.has(q.id));
+    const rest = deck.questions.filter((_, index) => !assigned.has(index));
     if (rest.length) {
       groups.push({ title: `${deck.title} — other`, tags: [], questions: rest });
     }
     return groups;
   }
-  const perDeck = Math.max(1, Math.min(200, size));
+  // Floor before chunking: a fractional size duplicated cards across
+  // pieces (slice truncates, the loop step does not), and NaN produced
+  // one empty piece holding nothing.
+  const perDeck = Number.isFinite(size) ? Math.max(1, Math.min(200, Math.floor(size))) : 1;
   const groups: SplitGroup[] = [];
   for (let i = 0; i < deck.questions.length; i += perDeck) {
     groups.push({

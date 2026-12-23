@@ -3,8 +3,9 @@
  * route. Merging used to concatenate questions with no dedup, drop the
  * `srs` map and `suspended` entirely, and build no learning path: merged
  * decks restarted every card as brand new and could hold the same question
- * id twice. This keeps review history, mastery, bookmarks and pauses, and
- * dedupes every id list.
+ * id twice. This keeps review history, mastery, bookmarks, pauses and
+ * per-question notes, and dedupes every id list. (Phase 7: notes were
+ * still dropped — merging silently deleted every note on every card.)
  */
 import { createId } from "./id";
 import type { SrsCard } from "./srs";
@@ -17,15 +18,23 @@ export interface MergeDecksOptions {
   now?: number;
 }
 
-/** A scheduling card is usable for a merge when its ordering fields are numbers. */
+/**
+ * A scheduling card is usable for a merge only when every field is a
+ * finite number: a NaN `due` (typeof "number") used to pass, and a card
+ * with a NaN due date is never due again — it silently leaves rotation.
+ */
 function isSrsCardLike(value: unknown): value is SrsCard {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    typeof (value as SrsCard).reps === "number" &&
-    typeof (value as SrsCard).interval === "number" &&
-    typeof (value as SrsCard).due === "number"
-  );
+  if (!value || typeof value !== "object") return false;
+  const card = value as SrsCard;
+  return [
+    card.ease,
+    card.interval,
+    card.due,
+    card.reps,
+    card.lapses,
+    card.lastReviewed,
+    card.streak,
+  ].every((field) => typeof field === "number" && Number.isFinite(field));
 }
 
 /**
@@ -48,7 +57,8 @@ const dedupeIds = (values: (string[] | undefined)[]): string[] => [
  * wins, so a deck and its remix contribute each shared card once); the
  * `srs` maps merge per question id keeping the more advanced card;
  * `masteredIds`, `bookmarks` and `suspended` dedupe and are kept to ids
- * that survived the merge. The result carries no `learningPath` — the
+ * that survived the merge; `notes` carry across the same way (first
+ * deck's note wins for a shared question, matching first-wins questions). The result carries no `learningPath` — the
  * caller builds one from the merged questions (see `doMerge`).
  */
 export function mergeDecks(decks: Deck[], options: MergeDecksOptions): Deck {
@@ -75,6 +85,15 @@ export function mergeDecks(decks: Deck[], options: MergeDecksOptions): Deck {
 
   const kept = (ids: string[]): string[] => ids.filter((id) => seen.has(id));
 
+  const noteEntries = new Map<string, string>();
+  for (const deck of decks) {
+    for (const [id, note] of Object.entries(deck.notes ?? {})) {
+      if (!seen.has(id) || typeof note !== "string" || noteEntries.has(id)) continue;
+      noteEntries.set(id, note);
+    }
+  }
+  const notes: Record<string, string> = Object.fromEntries(noteEntries);
+
   return {
     id: createId("deck"),
     title: options.title,
@@ -88,6 +107,6 @@ export function mergeDecks(decks: Deck[], options: MergeDecksOptions): Deck {
     bookmarks: kept(dedupeIds(decks.map((d) => d.bookmarks))),
     suspended: kept(dedupeIds(decks.map((d) => d.suspended))),
     srs,
-    notes: {},
+    notes,
   };
 }
