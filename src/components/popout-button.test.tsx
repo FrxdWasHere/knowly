@@ -45,7 +45,7 @@ describe("PopoutButton", () => {
     stubWindow(false);
     const markup = renderToStaticMarkup(<PopoutButton />);
     expect(markup).toContain("Pop out");
-    expect(markup).toContain('aria-label="Open in popup window"');
+    expect(markup).toContain('aria-label="Pop out in a popup window"');
     expect(markup).toContain('title="Open in popup window"');
   });
 

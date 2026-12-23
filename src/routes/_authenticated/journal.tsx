@@ -329,7 +329,12 @@ function JournalPage() {
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <span className="text-xs uppercase tracking-wide text-muted-foreground">Tags</span>
           {allTags.map((t) => (
-            <button key={t} type="button" onClick={() => setQuery(t)}>
+            <button
+              key={t}
+              type="button"
+              onClick={() => setQuery(t)}
+              className="inline-flex min-h-6 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <Badge variant="secondary" className="cursor-pointer">
                 {t}
               </Badge>

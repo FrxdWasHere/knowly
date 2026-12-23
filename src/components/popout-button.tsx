@@ -25,10 +25,10 @@ export function PopoutButton({
       variant="outline"
       className={className}
       onClick={() => openPopupWindow()}
-      aria-label="Open in popup window"
+      aria-label={`${label} in a popup window`}
       title="Open in popup window"
     >
-      <SquareArrowOutUpRight className="size-4" />
+      <SquareArrowOutUpRight className="size-4" aria-hidden />
       {label}
     </Button>
   );

@@ -26,7 +26,10 @@ describe("SelectionOverlay / SelectionCheckbox", () => {
       <SelectionOverlay selection={selection} id="a" label="Cells" />,
     );
     expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain('tabindex="-1"');
+    // Pointer-only layer is a div now: an aria-hidden <button> stays
+    // focusable and trips aria-hidden-focus.
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("tabindex");
     expect(html).not.toContain('role="checkbox"');
     expect(html).not.toContain("Select Cells");
   });

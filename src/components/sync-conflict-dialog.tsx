@@ -95,7 +95,7 @@ export function SyncConflictDialog({
           <Button variant="outline" onClick={() => onResolve("theirs")}>
             Take theirs
           </Button>
-          <Button variant="outline" onClick={() => onResolve("both")}>
+          <Button variant="outline" autoFocus onClick={() => onResolve("both")}>
             Keep both
           </Button>
           <Button onClick={() => onResolve("mine")}>Keep mine</Button>

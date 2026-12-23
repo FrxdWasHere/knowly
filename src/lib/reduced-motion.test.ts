@@ -5,12 +5,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function stubMatchMedia(reduced: boolean) {
+function stubMatchMedia(reduced: boolean, htmlClasses: string[] = []) {
   vi.stubGlobal("window", {
     matchMedia: (query: string) => ({
       matches: reduced && query.includes("prefers-reduced-motion"),
       media: query,
     }),
+  });
+  vi.stubGlobal("document", {
+    documentElement: {
+      classList: { contains: (name: string) => htmlClasses.includes(name) },
+    },
   });
 }
 
@@ -23,6 +28,18 @@ describe("reduced motion helpers", () => {
 
   it("scrolls instantly under prefers-reduced-motion", () => {
     stubMatchMedia(true);
+    expect(prefersReducedMotion()).toBe(true);
+    expect(smoothScrollBehavior()).toBe("auto");
+  });
+
+  it("scrolls instantly when the in-app Reduce Motion setting is on", () => {
+    stubMatchMedia(false, ["reduce-motion"]);
+    expect(prefersReducedMotion()).toBe(true);
+    expect(smoothScrollBehavior()).toBe("auto");
+  });
+
+  it("scrolls instantly in Potato Mode", () => {
+    stubMatchMedia(false, ["potato-mode"]);
     expect(prefersReducedMotion()).toBe(true);
     expect(smoothScrollBehavior()).toBe("auto");
   });

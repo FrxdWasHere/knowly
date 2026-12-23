@@ -57,12 +57,17 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: "inset-x-3 top-3 data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
+        // Top/bottom sheets cap at 85dvh and scroll their own content:
+        // without the cap, a tall sheet on a 320px phone (or a short
+        // landscape window) ran past the viewport edge and its footer
+        // actions were unreachable. Safe-area padding keeps the last
+        // row clear of the home indicator / notch.
+        top: "inset-x-3 top-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain pt-[max(1.5rem,env(safe-area-inset-top))] data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
         bottom:
-          "inset-x-3 bottom-3 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
-        left: "inset-y-3 left-3 w-[calc(100%-1.5rem)] max-w-sm data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+          "inset-x-3 bottom-3 max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+        left: "inset-y-3 left-3 w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto overscroll-contain data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
         right:
-          "inset-y-3 right-3 w-[calc(100%-1.5rem)] max-w-sm data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+          "inset-y-3 right-3 w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto overscroll-contain data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
       },
     },
     defaultVariants: {
@@ -84,7 +89,7 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
       {children}
-      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-1 after:content-[''] cursor-pointer transition-paper hover:bg-surface-2 hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none sm:right-4 sm:top-4">
+      <SheetPrimitive.Close className="absolute right-3 top-3 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-1 after:content-[''] cursor-pointer transition-paper hover:bg-surface-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none sm:right-4 sm:top-4">
         <X className="size-4" />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>
