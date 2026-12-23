@@ -604,6 +604,72 @@
   ::selection {
     background: color-mix(in oklab, var(--primary) 35%, transparent);
   }
+
+  /* Phase 3 everywhere: native form controls inherit the design
+   * system from the base layer, so every route — including ones with
+   * hand-rolled markup — gets the same field language without a
+   * per-page rewrite. Utilities always win over these element rules,
+   * so surfaces that already style a control keep their dress; this
+   * only fills the gaps (bare selects, accent-coloured checkboxes).
+   * Papers/prints are excluded: a light sheet keeps its own fields
+   * in every app mode. */
+  select:not(.print-page select, .paper-skin select, .light-sheet select) {
+    min-height: var(--control-h);
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 6px);
+    background-color: var(--surface);
+    color: var(--foreground);
+    padding: 0.5rem 2.25rem 0.5rem 1rem;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  select:not(.print-page select, .paper-skin select, .light-sheet select):hover {
+    border-color: var(--muted-foreground);
+  }
+  select:not(.print-page select, .paper-skin select, .light-sheet select):focus-visible {
+    border-color: var(--primary);
+    outline: none;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 15%, transparent);
+  }
+  /* Chromium 109 has no color-mix (111+): keep a visible focus ring
+   * there instead of relying on the border colour change alone. */
+  @supports not (color: color-mix(in oklab, red 50%, transparent)) {
+    select:not(.print-page select, .paper-skin select, .light-sheet select):focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+  }
+  select:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  input[type="range"] {
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  input[type="number"],
+  input[type="date"],
+  input[type="time"] {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Disclosure rows read as controls, not browser defaults. */
+  summary {
+    cursor: pointer;
+  }
+  summary::marker {
+    color: var(--muted-foreground);
+  }
+  /* Links get air under the underline everywhere; colour stays with
+   * the surface that owns the link. */
+  a {
+    text-underline-offset: 3px;
+  }
 }
 
 .legal-copy h2 {

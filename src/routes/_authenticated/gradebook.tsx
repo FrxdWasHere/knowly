@@ -6,6 +6,14 @@ import { PageHeader } from "@/components/app-shell";
 import { PopoutButton } from "@/components/popout-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { buildGradebook } from "@/lib/gradebook";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
@@ -205,22 +213,22 @@ function GradebookPage() {
             role="region"
             aria-label="Grades by deck table"
           >
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-                  <th className="px-6 py-3.5 font-medium">Deck</th>
-                  <th className="px-3 py-3 font-medium">Mastery</th>
-                  <th className="px-3 py-3 font-medium">Attempts</th>
-                  <th className="px-3 py-3 font-medium">Average</th>
-                  <th className="px-3 py-3 font-medium">Best</th>
-                  <th className="px-3 py-3 font-medium">Last</th>
-                  <th className="px-6 py-3.5 font-medium">Trend</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+            <Table className="min-w-[640px]">
+              <TableHeader>
+                <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
+                  <TableHead className="px-6">Deck</TableHead>
+                  <TableHead>Mastery</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Average</TableHead>
+                  <TableHead>Best</TableHead>
+                  <TableHead>Last</TableHead>
+                  <TableHead className="px-6">Trend</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.decks.map((deck) => (
-                  <tr key={deck.deckId}>
-                    <td className="px-6 py-3.5">
+                  <TableRow key={deck.deckId}>
+                    <TableCell className="px-6">
                       <Link
                         to="/decks/$deckId"
                         params={{ deckId: deck.deckId }}
@@ -231,8 +239,8 @@ function GradebookPage() {
                       <p className="text-xs text-muted-foreground">
                         {deck.subject} · pass mark {deck.passingScore}%
                       </p>
-                    </td>
-                    <td className="px-3 py-3">
+                    </TableCell>
+                    <TableCell>
                       <span className="tabular-nums">
                         {deck.masteredCount}/{deck.questionCount}
                       </span>
@@ -240,13 +248,13 @@ function GradebookPage() {
                         {" "}
                         ({Math.round(deck.mastery * 100)}%)
                       </span>
-                    </td>
-                    <td className="px-3 py-3 tabular-nums">{deck.attempts}</td>
-                    <td className="px-3 py-3">
+                    </TableCell>
+                    <TableCell>{deck.attempts}</TableCell>
+                    <TableCell>
                       <AccuracyBar value={deck.average} />
-                    </td>
-                    <td className="px-3 py-3 tabular-nums">{formatPct(deck.best)}</td>
-                    <td className="px-3 py-3">
+                    </TableCell>
+                    <TableCell>{formatPct(deck.best)}</TableCell>
+                    <TableCell>
                       {formatDate(deck.lastAttemptAt)}
                       {deck.lastPercentage !== null && (
                         <span className="text-xs text-muted-foreground">
@@ -254,14 +262,14 @@ function GradebookPage() {
                           · {deck.lastPercentage}%
                         </span>
                       )}
-                    </td>
-                    <td className="px-6 py-3.5">
+                    </TableCell>
+                    <TableCell className="px-6">
                       <TrendCell trend={deck.trend} />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </section>
@@ -307,26 +315,24 @@ function GradebookPage() {
                     role="region"
                     aria-label="Course assessments table"
                   >
-                    <table className="w-full min-w-[480px] text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-                          <th className="py-2 pr-3 font-medium">Assessment</th>
-                          <th className="px-3 py-2 font-medium">Attempts</th>
-                          <th className="px-3 py-2 font-medium">Average</th>
-                          <th className="px-3 py-2 font-medium">Best</th>
-                          <th className="py-2 pl-3 font-medium">Last</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
+                    <Table className="min-w-[480px]">
+                      <TableHeader>
+                        <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
+                          <TableHead className="pl-0">Assessment</TableHead>
+                          <TableHead>Attempts</TableHead>
+                          <TableHead>Average</TableHead>
+                          <TableHead>Best</TableHead>
+                          <TableHead>Last</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {course.assessments.map((assessment) => (
-                          <tr key={assessment.assessmentId}>
-                            <td className="py-2 pr-3">{assessment.title}</td>
-                            <td className="px-3 py-2 tabular-nums">{assessment.attempts}</td>
-                            <td className="px-3 py-2 tabular-nums">
-                              {formatPct(assessment.average)}
-                            </td>
-                            <td className="px-3 py-2 tabular-nums">{formatPct(assessment.best)}</td>
-                            <td className="py-2 pl-3">
+                          <TableRow key={assessment.assessmentId}>
+                            <TableCell className="pl-0">{assessment.title}</TableCell>
+                            <TableCell>{assessment.attempts}</TableCell>
+                            <TableCell>{formatPct(assessment.average)}</TableCell>
+                            <TableCell>{formatPct(assessment.best)}</TableCell>
+                            <TableCell>
                               {formatDate(assessment.lastAttemptAt)}
                               {assessment.lastPercentage !== null && (
                                 <span className="text-xs text-muted-foreground">
@@ -334,11 +340,11 @@ function GradebookPage() {
                                   · {assessment.lastPercentage}%
                                 </span>
                               )}
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 )}
               </div>
