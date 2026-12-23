@@ -413,11 +413,7 @@ function ReviewSession() {
             {noDecks ? <Layers className="size-7" /> : <CheckCircle2 className="size-7" />}
           </span>
           <h2 className="mt-5 font-display text-2xl font-bold tracking-tight">
-            {noDecks
-              ? "No decks yet"
-              : weakMode
-                ? "No weak spots found"
-                : "Nothing due right now"}
+            {noDecks ? "No decks yet" : weakMode ? "No weak spots found" : "Nothing due right now"}
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {noDecks

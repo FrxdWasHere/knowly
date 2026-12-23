@@ -407,7 +407,9 @@ function GoalsPage() {
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
                       <div
                         className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
-                        style={{ transform: `scaleX(${pct === 0 ? 0 : Math.max(0.03, pct / 100)})` }}
+                        style={{
+                          transform: `scaleX(${pct === 0 ? 0 : Math.max(0.03, pct / 100)})`,
+                        }}
                       />
                     </div>
                   )}
@@ -454,7 +456,9 @@ function GoalsPage() {
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
                       <div
                         className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
-                        style={{ transform: `scaleX(${pct === 0 ? 0 : Math.max(0.03, pct / 100)})` }}
+                        style={{
+                          transform: `scaleX(${pct === 0 ? 0 : Math.max(0.03, pct / 100)})`,
+                        }}
                       />
                     </div>
                   )}

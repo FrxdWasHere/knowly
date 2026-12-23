@@ -139,12 +139,7 @@ export function FeatureTour({
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={onDismiss}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>
                   Skip tour
                 </Button>
                 <div className="flex items-center gap-2">

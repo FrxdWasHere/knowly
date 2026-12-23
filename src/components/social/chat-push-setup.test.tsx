@@ -63,6 +63,6 @@ describe("ChatPushSetup", () => {
     const html = renderToStaticMarkup(<ChatPushSetup />);
     expect(html).toContain("Push notifications");
     expect(html).toContain("even when Knowly is closed");
-    expect(html).toContain("Push isn&#x27;t ready yet");
+    expect(html).toContain("Background push notifications are not enabled on this server yet");
   });
 });
