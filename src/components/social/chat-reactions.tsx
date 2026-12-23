@@ -11,7 +11,8 @@
  * `src/lib/social/chat-express.ts` (`toggleReaction`, `groupReactions`,
  * `subscribeToReactions`). Renders with renderToStaticMarkup in tests.
  */
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { rovingIndex, useOverlayFocus } from "@/hooks/use-overlay-focus";
 import { cn } from "@/lib/utils";
 import { CUSTOM_EMOJI_GRID, REACTION_EMOJIS, groupReactions } from "@/lib/social/chat-express";
 import type { ChatMessageReaction } from "@/lib/social/types";
@@ -55,7 +56,7 @@ export function ChatReactionsRow({
             aria-label={`${title} — tap to ${group.mine ? "remove your" : "add your"} reaction`}
             aria-pressed={group.mine}
             className={cn(
-              "press inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs leading-5 shadow-sheet transition-paper focus-visible:outline-2 focus-visible:outline-primary",
+              "press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs leading-5 shadow-sheet transition-paper focus-visible:outline-2 focus-visible:outline-primary",
               group.mine
                 ? "border-primary bg-primary/10 text-foreground"
                 : "border-border bg-surface text-muted-foreground hover:border-primary/50 hover:text-foreground",
@@ -79,21 +80,41 @@ export function ChatReactionPicker({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<"quick" | "emoji">("quick");
+  const baseId = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useOverlayFocus<HTMLDivElement>({ onClose });
+  const TABS = ["quick", "emoji"] as const;
+  const onTablistKeyDown = (event: React.KeyboardEvent) => {
+    const next = rovingIndex(event.key, TABS.indexOf(tab), TABS.length, "horizontal");
+    if (next === null) return;
+    event.preventDefault();
+    setTab(TABS[next]);
+    tablistRef.current
+      ?.querySelectorAll<HTMLElement>('[role="tab"]')
+      [next]?.focus({ preventScroll: true });
+  };
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label="React with an emoji"
-      className="anim-pop w-80 max-w-[calc(100vw-2rem)] rounded-[24px] border border-border bg-surface p-3 shadow-float"
+      tabIndex={-1}
+      className="anim-pop max-h-[calc(100dvh-2rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-[24px] border border-border bg-surface p-3 shadow-float outline-none"
     >
       <div
+        ref={tablistRef}
         className="mb-3 flex gap-1 rounded-full border border-border bg-surface-2 p-1"
         role="tablist"
         aria-label="Emoji picker tabs"
+        onKeyDown={onTablistKeyDown}
       >
         <button
           type="button"
           role="tab"
+          id={`${baseId}-tab-quick`}
+          aria-controls={`${baseId}-panel-quick`}
           aria-selected={tab === "quick"}
+          tabIndex={tab === "quick" ? 0 : -1}
           onClick={() => setTab("quick")}
           className={cn(
             "min-h-11 flex-1 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
@@ -107,7 +128,10 @@ export function ChatReactionPicker({
         <button
           type="button"
           role="tab"
+          id={`${baseId}-tab-emoji`}
+          aria-controls={`${baseId}-panel-emoji`}
           aria-selected={tab === "emoji"}
+          tabIndex={tab === "emoji" ? 0 : -1}
           onClick={() => setTab("emoji")}
           className={cn(
             "min-h-11 flex-1 rounded-full px-3 py-2 text-xs font-semibold transition-paper",
@@ -120,7 +144,12 @@ export function ChatReactionPicker({
         </button>
       </div>
       {tab === "quick" ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          className="flex flex-wrap gap-1.5"
+          role="tabpanel"
+          id={`${baseId}-panel-quick`}
+          aria-labelledby={`${baseId}-tab-quick`}
+        >
           {REACTION_EMOJIS.map((emoji) => (
             <button
               key={emoji}
@@ -134,7 +163,12 @@ export function ChatReactionPicker({
           ))}
         </div>
       ) : (
-        <div className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto">
+        <div
+          className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto"
+          role="tabpanel"
+          id={`${baseId}-panel-emoji`}
+          aria-labelledby={`${baseId}-tab-emoji`}
+        >
           {CUSTOM_EMOJI_GRID.map((emoji) => (
             <button
               key={emoji}

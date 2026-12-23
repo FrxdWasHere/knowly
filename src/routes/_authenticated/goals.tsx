@@ -343,8 +343,19 @@ function GoalsPage() {
             more
           </div>
         </div>
-        <div className="overflow-x-auto pb-1">
-          <div className="flex gap-1">
+        <p className="sr-only">
+          Activity calendar: {heat.flat().filter((cell) => !cell.isFuture && cell.count > 0).length}{" "}
+          active days,{" "}
+          {heat.flat().reduce((sum, cell) => sum + (cell.isFuture ? 0 : cell.count), 0)} questions
+          in total.
+        </p>
+        <div
+          className="overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          tabIndex={0}
+          role="region"
+          aria-label="Activity calendar"
+        >
+          <div className="flex gap-1" aria-hidden="true">
             {heat.map((col, i) => (
               <div key={i} className="flex flex-col gap-1">
                 {col.map((cell) => (

@@ -277,6 +277,7 @@ function ModulePrompter() {
               <div className="space-y-1.5">
                 <Label>Difficulty</Label>
                 <select
+                  aria-label="Difficulty"
                   className="min-h-11 w-full rounded-xl border border-input bg-surface px-3.5 text-sm"
                   value={difficultyAuto ? "auto" : difficulty}
                   onChange={(e) => {

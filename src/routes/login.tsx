@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, HardDrive, Lock, Mail, NotebookPen, Play } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CloudLoadErrorPanel } from "@/components/cloud-load-error-panel";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyrightNotice } from "@/components/copyright-notice";
 import { LoginFeatureShowcase } from "@/components/login-feature-showcase";
 import { PaperTexture } from "@/components/paper-texture";
@@ -168,6 +169,10 @@ function LoginPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
+  // Themed replacement for the old window.confirm before the demo
+  // replaces a local workspace: { quarantined } while awaiting the
+  // user's call, null when no confirmation is pending.
+  const [demoConfirm, setDemoConfirm] = useState<{ quarantined: boolean } | null>(null);
   // FOSS audit items 5/22: explicit agreement + age/guardian
   // attestation at signup, unticked by default, signup mode only.
   const [agreed, setAgreed] = useState(false);
@@ -224,7 +229,7 @@ function LoginPage() {
     else if (errors.agreement) agreementInputRef.current?.focus();
   };
 
-  const enterDemoProfile = async () => {
+  const enterDemoProfile = async (replacementConfirmed = false) => {
     const generation = ++demoGenerationRef.current;
     // Still ours to write? Same attempt, page still mounted (unmount bumps
     // the generation), and no real account has taken over meanwhile.
@@ -268,14 +273,8 @@ function LoginPage() {
       state.papers.length > 0 ||
       state.readingHighlights.length > 0 ||
       state.progress.lifetimeXp > 0;
-    if (
-      hasExistingWorkspace &&
-      !window.confirm(
-        quarantined
-          ? "Load Alex's demo profile? Your saved library couldn't be read and a recovery copy is preserved. Loading the demo replaces the current workspace and, once the demo is ready, discards that preserved copy. Cancel to keep it and recover from Snapshots instead."
-          : "Load Alex's demo profile? This replaces the current local workspace. Export a backup first if you need it.",
-      )
-    ) {
+    if (hasExistingWorkspace && !replacementConfirmed) {
+      setDemoConfirm({ quarantined });
       return;
     }
     if (!ownsDemo()) return;
@@ -501,10 +500,10 @@ function LoginPage() {
   // offline, never presented as a real sign-in. enterDemoProfile keeps
   // its own guards (signed-in account, still loading, replace-workspace
   // confirmation); this wrapper only adds busy/error presentation.
-  const openDemoProfile = async () => {
+  const openDemoProfile = async (replacementConfirmed = false) => {
     setDemoBusy(true);
     try {
-      await enterDemoProfile();
+      await enterDemoProfile(replacementConfirmed);
     } catch (demoError) {
       setError(
         demoError instanceof Error
@@ -1018,6 +1017,22 @@ function LoginPage() {
           <LoginFeatureShowcase />
         </section>
       </div>
+      <ConfirmDialog
+        open={demoConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setDemoConfirm(null);
+        }}
+        title="Load Alex's demo profile?"
+        description={
+          demoConfirm?.quarantined
+            ? "Your saved library couldn't be read and a recovery copy is preserved. Loading the demo replaces the current workspace and, once the demo is ready, discards that preserved copy. Cancel to keep it and recover from Snapshots instead."
+            : "This replaces the current local workspace. Export a backup first if you need it."
+        }
+        confirmLabel="Replace workspace"
+        cancelLabel="Keep my workspace"
+        destructive
+        onConfirm={() => openDemoProfile(true)}
+      />
     </main>
   );
 }

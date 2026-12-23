@@ -9,6 +9,7 @@
  * access of its own.
  */
 import { Search, X } from "lucide-react";
+import { useOverlayFocus } from "@/hooks/use-overlay-focus";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatMessageTime } from "./chat-view";
@@ -64,14 +65,50 @@ export function ChatSearchPanel({
   onSelectContact: (contact: ChatSearchContact) => void;
   onClose: () => void;
 }) {
+  // The route keeps this mounted with open=false; the inner panel
+  // mounts only when open so its focus hook arms exactly then
+  // (Escape closes, focus starts in the field, returns on close).
   if (!open) return null;
+  return (
+    <ChatSearchPanelInner
+      query={query}
+      onQueryChange={onQueryChange}
+      loading={loading}
+      error={error}
+      hits={hits}
+      contacts={contacts}
+      onSelectHit={onSelectHit}
+      onSelectContact={onSelectContact}
+      onClose={onClose}
+    />
+  );
+}
+
+function ChatSearchPanelInner({
+  query,
+  onQueryChange,
+  loading,
+  error,
+  hits,
+  contacts,
+  onSelectHit,
+  onSelectContact,
+  onClose,
+}: Omit<Parameters<typeof ChatSearchPanel>[0], "open">) {
+  const dialogRef = useOverlayFocus<HTMLDivElement>({
+    onClose,
+    initialFocusSelector: 'input[type="search"]',
+  });
   const trimmed = query.trim();
   const showResults = trimmed.length > 0;
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-label="Search all chats"
-      className="anim-fade-up absolute inset-x-3 top-3 z-20 mx-auto max-w-2xl rounded-[24px] border border-border bg-surface p-4 shadow-float sm:inset-x-5 sm:top-5 sm:p-5"
+      tabIndex={-1}
+      aria-busy={loading || undefined}
+      className="anim-fade-up absolute inset-x-3 top-3 z-20 mx-auto max-h-[calc(100dvh-1.5rem)] max-w-2xl overflow-y-auto rounded-[24px] border border-border bg-surface p-4 shadow-float outline-none sm:inset-x-5 sm:top-5 sm:p-5"
     >
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
@@ -82,7 +119,6 @@ export function ChatSearchPanel({
             placeholder="Search messages… (try @name to search by author)"
             aria-label="Search all chats"
             className="pr-10"
-            autoFocus
           />
           <span
             className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-muted-foreground"
@@ -107,7 +143,11 @@ export function ChatSearchPanel({
           Searching…
         </p>
       )}
-      {error && <p className="px-2 pt-4 text-sm leading-6 text-destructive">{error}</p>}
+      {error && (
+        <p className="px-2 pt-4 text-sm leading-6 text-destructive" role="alert">
+          {error}
+        </p>
+      )}
 
       {showResults && !loading && !error && hits.length === 0 && contacts.length === 0 && (
         <p className="empty-state mt-4 text-sm leading-6">

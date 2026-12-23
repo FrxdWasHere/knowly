@@ -383,6 +383,7 @@ function GeneratePage() {
             </div>
             {mode === "append" && (
               <select
+                aria-label="Deck to add questions to"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
                 className="min-h-11 rounded-full border border-input bg-surface px-4 text-sm"

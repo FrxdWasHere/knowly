@@ -38,6 +38,7 @@ import {
   suggestUsername,
 } from "@/lib/friends-ui";
 import { formatInviteCode, generateInviteCode } from "@/lib/social/invite-codes";
+import { rovingIndex } from "@/hooks/use-overlay-focus";
 import {
   acceptFriendRequest,
   blockUser,
@@ -676,13 +677,33 @@ function FriendsPage() {
                 className="inline-flex max-w-full gap-1 rounded-full border border-border bg-surface-2 p-1"
                 role="tablist"
                 aria-label="Add friend by"
+                onKeyDown={(event) => {
+                  const tabs = ["username", "code"] as const;
+                  const next = rovingIndex(
+                    event.key,
+                    tabs.indexOf(addTab),
+                    tabs.length,
+                    "horizontal",
+                  );
+                  if (next === null) return;
+                  event.preventDefault();
+                  setAddTab(tabs[next]);
+                  setLookupResult(null);
+                  setLookupError(null);
+                  document
+                    .getElementById(`add-friend-tab-${tabs[next]}`)
+                    ?.focus({ preventScroll: true });
+                }}
               >
                 <Button
                   variant={addTab === "username" ? "default" : "ghost"}
                   size="sm"
                   className="min-h-11"
                   role="tab"
+                  id="add-friend-tab-username"
+                  aria-controls="add-friend-panel"
                   aria-selected={addTab === "username"}
+                  tabIndex={addTab === "username" ? 0 : -1}
                   onClick={() => {
                     setAddTab("username");
                     setLookupResult(null);
@@ -696,7 +717,10 @@ function FriendsPage() {
                   size="sm"
                   className="min-h-11"
                   role="tab"
+                  id="add-friend-tab-code"
+                  aria-controls="add-friend-panel"
                   aria-selected={addTab === "code"}
+                  tabIndex={addTab === "code" ? 0 : -1}
                   onClick={() => {
                     setAddTab("code");
                     setLookupResult(null);
@@ -707,65 +731,71 @@ function FriendsPage() {
                 </Button>
               </div>
 
-              {addTab === "username" ? (
-                <div>
-                  <Label htmlFor="add-username">Username</Label>
-                  <div className="mt-1.5 flex gap-2">
-                    <Input
-                      id="add-username"
-                      value={usernameInput}
-                      maxLength={20}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      placeholder="e.g. jade_10"
-                      onChange={(e) => {
-                        setUsernameInput(suggestUsername(e.target.value));
-                        setLookupResult(null);
-                        setLookupError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void runLookup();
-                      }}
-                    />
-                    <Button onClick={() => void runLookup()} disabled={lookupBusy}>
-                      <Search /> {lookupBusy ? "Looking…" : "Look up"}
-                    </Button>
+              <div
+                role="tabpanel"
+                id="add-friend-panel"
+                aria-labelledby={`add-friend-tab-${addTab}`}
+              >
+                {addTab === "username" ? (
+                  <div>
+                    <Label htmlFor="add-username">Username</Label>
+                    <div className="mt-1.5 flex gap-2">
+                      <Input
+                        id="add-username"
+                        value={usernameInput}
+                        maxLength={20}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        placeholder="e.g. jade_10"
+                        onChange={(e) => {
+                          setUsernameInput(suggestUsername(e.target.value));
+                          setLookupResult(null);
+                          setLookupError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void runLookup();
+                        }}
+                      />
+                      <Button onClick={() => void runLookup()} disabled={lookupBusy}>
+                        <Search /> {lookupBusy ? "Looking…" : "Look up"}
+                      </Button>
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      Usernames are 3–20 characters, start with a letter, and use only letters,
+                      numbers and underscores.
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    Usernames are 3–20 characters, start with a letter, and use only letters,
-                    numbers and underscores.
-                  </p>
-                </div>
-              ) : (
-                <div>
-                  <Label htmlFor="add-code">Invite code</Label>
-                  <div className="mt-1.5 flex gap-2">
-                    <Input
-                      id="add-code"
-                      value={codeInput}
-                      maxLength={7}
-                      autoCapitalize="characters"
-                      autoCorrect="off"
-                      placeholder="e.g. ABC-DEF"
-                      onChange={(e) => {
-                        setCodeInput(suggestInviteCode(e.target.value));
-                        setLookupResult(null);
-                        setLookupError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void runLookup();
-                      }}
-                    />
-                    <Button onClick={() => void runLookup()} disabled={lookupBusy}>
-                      <Search /> {lookupBusy ? "Looking…" : "Look up"}
-                    </Button>
+                ) : (
+                  <div>
+                    <Label htmlFor="add-code">Invite code</Label>
+                    <div className="mt-1.5 flex gap-2">
+                      <Input
+                        id="add-code"
+                        value={codeInput}
+                        maxLength={7}
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        placeholder="e.g. ABC-DEF"
+                        onChange={(e) => {
+                          setCodeInput(suggestInviteCode(e.target.value));
+                          setLookupResult(null);
+                          setLookupError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void runLookup();
+                        }}
+                      />
+                      <Button onClick={() => void runLookup()} disabled={lookupBusy}>
+                        <Search /> {lookupBusy ? "Looking…" : "Look up"}
+                      </Button>
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      6 characters, no 0, 1, I or L — so a code read off a whiteboard can&apos;t be
+                      mis-copied.
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    6 characters, no 0, 1, I or L — so a code read off a whiteboard can&apos;t be
-                    mis-copied.
-                  </p>
-                </div>
-              )}
+                )}
+              </div>
 
               {lookupError && (
                 <p role="alert" className="text-sm leading-6 text-destructive">

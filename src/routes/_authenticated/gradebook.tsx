@@ -199,7 +199,12 @@ function GradebookPage() {
         {data.decks.length === 0 ? (
           <p className="px-6 py-6 text-sm text-muted-foreground">No decks yet.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            tabIndex={0}
+            role="region"
+            aria-label="Grades by deck table"
+          >
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
@@ -296,7 +301,12 @@ function GradebookPage() {
                   </span>
                 </div>
                 {course.assessments.length > 0 && (
-                  <div className="mt-3 overflow-x-auto">
+                  <div
+                    className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Course assessments table"
+                  >
                     <table className="w-full min-w-[480px] text-left text-sm">
                       <thead>
                         <tr className="border-b border-border bg-surface-2/60 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">

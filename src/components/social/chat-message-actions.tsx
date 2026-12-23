@@ -11,7 +11,8 @@
  * Pure props + local open state only, so the closed menu renders
  * with renderToStaticMarkup in tests.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { rovingIndex, useOverlayFocus } from "@/hooks/use-overlay-focus";
 import { EyeOff, Forward, MoreHorizontal, Pencil, Pin, Reply, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -61,8 +62,10 @@ function MenuItem({
     <button
       type="button"
       role="menuitem"
+      data-menu-item
+      // Roving tabindex: the menu is one Tab stop; arrows move inside.
+      tabIndex={-1}
       onClick={onClick}
-      aria-label={label}
       className={cn(
         "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-primary",
         destructive ? "text-destructive" : "text-foreground",
@@ -90,9 +93,43 @@ export function ChatMessageActionsMenu({
   const pinned = Boolean(message.pinned_at);
   const showUnsend = mine && canUnsend(message.created_at);
 
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);
+  };
+
+  const closeAndRefocus = () => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  // Menu keyboard contract (the old comment promised an Escape
+  // catcher that was never wired): opening moves focus to the first
+  // item, ArrowUp/Down/Home/End rove, Escape/Tab close and return
+  // focus to the trigger instead of dropping it at <body>.
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>("[data-menu-item]")?.focus({ preventScroll: true });
+  }, [open]);
+
+  const onMenuKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      closeAndRefocus();
+      return;
+    }
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [],
+    );
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next = rovingIndex(event.key, current, items.length);
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus({ preventScroll: true });
+    }
   };
 
   const pick = (fn: (message: ChatMessage) => void) => () => {
@@ -103,10 +140,11 @@ export function ChatMessageActionsMenu({
   return (
     <div className="relative">
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="icon"
-        onClick={() => setOpen(!open)}
+        onClick={() => (open ? closeAndRefocus() : setOpen(true))}
         aria-label="Message actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -117,17 +155,21 @@ export function ChatMessageActionsMenu({
       </Button>
       {open && (
         <>
-          {/* Click-outside / Escape catcher: transparent full-screen layer. */}
+          {/* Click-outside catcher: pointer-only, out of the tab
+              order (Escape/Tab on the menu itself close it). */}
           <button
             type="button"
-            aria-label="Close message actions"
+            aria-hidden="true"
+            tabIndex={-1}
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
           <div
+            ref={menuRef}
             role="menu"
             aria-label="Message actions"
-            className="anim-pop absolute right-0 z-50 mt-2 w-60 rounded-[24px] border border-border bg-surface p-2 shadow-float"
+            onKeyDown={onMenuKeyDown}
+            className="anim-pop absolute right-0 z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-[24px] border border-border bg-surface p-2 shadow-float"
           >
             <MenuItem onClick={pick(onReply)} label="Reply">
               <Reply className="size-4" aria-hidden />
@@ -245,11 +287,17 @@ export function ChatForwardPicker({
   onPick: (threadId: string) => void;
   onCancel: () => void;
 }) {
+  // Modal: focus in on open, Tab trapped, Escape cancels, focus
+  // returns to the message-actions trigger on close.
+  const dialogRef = useOverlayFocus<HTMLDivElement>({ onClose: onCancel, modal: true });
   return (
     <div
+      ref={dialogRef}
       role="dialog"
+      aria-modal="true"
       aria-label="Forward message to…"
-      className="anim-pop w-full max-w-sm rounded-[28px] border border-border bg-surface p-6 shadow-overlay"
+      tabIndex={-1}
+      className="anim-pop max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-[28px] border border-border bg-surface p-6 shadow-overlay outline-none"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-lg font-semibold tracking-tight">Forward to…</h3>
