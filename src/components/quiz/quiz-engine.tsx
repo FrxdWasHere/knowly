@@ -2114,18 +2114,24 @@ function QuizRun({
                     commit(o, false);
                   }}
                   className={cn(
-                    "press min-h-[44px] w-full break-words rounded-2xl border border-border bg-surface-2/40 px-4 py-3.5 text-left text-sm leading-6 transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:hover:translate-y-0 disabled:hover:shadow-none",
-                    selected === o && "border-primary/60 bg-primary/10 font-medium shadow-sheet",
+                    "answer-card press flex min-h-[52px] w-full items-center gap-3 break-words bg-surface px-4 py-3.5 text-left text-[15px] leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:hover:translate-y-0",
+                    selected === o && "is-selected bg-primary/10 font-medium",
                     eliminated.includes(o) && "opacity-40 line-through",
                     feedback &&
                       o === displayQuestion.answer &&
-                      "border-success/60 bg-success/10 font-medium text-success",
+                      "is-correct bg-success/10 font-medium text-success",
                     feedback &&
                       selected === o &&
                       o !== displayQuestion.answer &&
-                      "border-destructive/60 bg-destructive/10 font-medium text-destructive",
+                      "is-wrong bg-destructive/10 font-medium text-destructive",
                   )}
                 >
+                  <span
+                    aria-hidden="true"
+                    className="grid size-7 shrink-0 place-items-center rounded-md border-[1.5px] border-current font-mono text-xs font-bold"
+                  >
+                    {String.fromCharCode(65 + optionIndex)}
+                  </span>
                   <MathText text={o} />
                 </button>
               </li>
@@ -2144,14 +2150,14 @@ function QuizRun({
                   commit(o, false);
                 }}
                 className={cn(
-                  "press min-h-[44px] rounded-2xl border border-border bg-surface-2/40 px-4 py-4 text-sm font-semibold capitalize transition-paper hover:-translate-y-px hover:border-primary/50 hover:bg-surface-2 hover:shadow-sheet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "answer-card press min-h-[52px] bg-surface px-4 py-4 font-display text-base font-bold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   feedback &&
                     o === question.answer.toLowerCase() &&
-                    "border-success/60 bg-success/10 font-medium text-success",
+                    "is-correct bg-success/10 font-medium text-success",
                   feedback &&
                     selected === o &&
                     o !== question.answer.toLowerCase() &&
-                    "border-destructive/60 bg-destructive/10 font-medium text-destructive",
+                    "is-wrong bg-destructive/10 font-medium text-destructive",
                 )}
               >
                 {o}

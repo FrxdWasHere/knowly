@@ -130,18 +130,18 @@ function resolveNavGroups(
  * vendored; per-component licence unverified). */
 const navLinkClass = (active: boolean) =>
   cn(
-    "press group relative mb-0.5 flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
+    "press group relative mb-0.5 flex items-center gap-2.5 rounded-[calc(var(--radius)*0.5)] px-2.5 py-2 text-sm transition-paper duration-(--motion-fast) [@media(pointer:coarse)]:min-h-11",
     active
-      ? "bg-surface-2 font-semibold text-foreground before:absolute before:left-0 before:top-1/2 before:h-5 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-primary"
-      : "font-medium text-sidebar-foreground/70 hover:bg-surface-2/70 hover:text-foreground",
+      ? "bg-foreground font-semibold text-background shadow-[3px_3px_0_var(--primary)] dark:shadow-none"
+      : "font-medium text-sidebar-foreground/70 hover:bg-surface-2 hover:text-foreground",
   );
 
 const navIconClass = (active: boolean) =>
   cn(
-    "grid size-8 shrink-0 place-items-center rounded-xl transition-colors duration-(--motion-fast)",
+    "grid size-8 shrink-0 place-items-center rounded-[calc(var(--radius)*0.4)] border transition-colors duration-(--motion-fast)",
     active
-      ? "bg-primary/10 text-primary"
-      : "bg-transparent text-muted-foreground group-hover:text-foreground",
+      ? "border-transparent bg-primary text-primary-foreground"
+      : "border-border bg-surface text-muted-foreground group-hover:text-foreground",
   );
 
 /** Quiet, always-labelled nav row: icon tile · name · one-line hint. */
@@ -167,7 +167,8 @@ function NavRow({
         {item.hint && (
           <span
             className={cn(
-              "mt-0.5 block truncate text-xs font-normal leading-tight text-muted-foreground transition-colors",
+              "mt-0.5 block break-words text-[11px] font-normal leading-tight transition-colors",
+              active ? "text-background/70" : "text-muted-foreground",
             )}
           >
             {item.hint}
@@ -656,7 +657,7 @@ export function AppShell({
       <aside
         className={cn(
           "sticky left-0 top-0 z-10 hidden h-dvh shrink-0 self-start flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-(--motion-standard) md:flex",
-          courseMode ? "w-64 lg:w-[288px]" : collapsed ? "w-[72px]" : "md:w-56 lg:w-[248px]",
+          courseMode ? "w-64 lg:w-[288px]" : collapsed ? "w-[72px]" : "md:w-60 lg:w-[264px]",
         )}
       >
         {activeCourse ? (
@@ -670,13 +671,13 @@ export function AppShell({
               )}
             >
               {" "}
-              <span className="anim-pop grid size-11 shrink-0 place-items-center rounded-2xl border border-border bg-surface-2">
+              <span className="anim-pop grid size-11 shrink-0 place-items-center rounded-[calc(var(--radius)*0.5)] border-[1.5px] border-foreground bg-foreground shadow-[3px_3px_0_var(--primary)] dark:shadow-none">
                 <Logo className="size-7 rounded-lg" />
               </span>
               {!collapsed && (
                 <div className="anim-fade-in min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="font-display text-lg font-bold leading-none tracking-tight">
+                    <p className="font-display text-[22px] font-bold leading-none tracking-[-0.04em]">
                       Knowly
                     </p>
                     <span className="size-1.5 rounded-full bg-success" />
@@ -755,7 +756,7 @@ export function AppShell({
                 ))
               ) : (
                 <>
-                  {visibleNavGroups.map((group) => {
+                  {visibleNavGroups.map((group, groupIndex) => {
                     const closed = closedGroups.includes(group.id);
                     const hasActive = group.items.some((item) =>
                       isNavItemActive(item, pathname, search, group.items),
@@ -771,6 +772,12 @@ export function AppShell({
                           onClick={() => toggleGroup(group.id)}
                           className="press group/head mb-2 flex w-full items-center gap-1.5 rounded-xl px-3 py-1 text-left [@media(pointer:coarse)]:min-h-11"
                         >
+                          <span
+                            aria-hidden
+                            className="font-mono text-[10px] font-bold tabular-nums text-primary"
+                          >
+                            {String(groupIndex + 1).padStart(2, "0")}
+                          </span>
                           <span
                             className={cn(
                               "eyebrow flex-1 truncate transition-colors",
@@ -886,7 +893,7 @@ export function AppShell({
           fullBleed && "h-dvh min-h-0",
         )}
       >
-        <header className="sticky top-[max(0.75rem,env(safe-area-inset-top))] z-30 mx-3 mt-[max(0.75rem,env(safe-area-inset-top))] flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 shadow-sheet sm:mx-4 md:mx-5 md:px-4 lg:mx-6">
+        <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-2 border-b-[1.5px] border-border bg-background/90 px-3 py-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur sm:px-4 md:px-5 lg:px-6">
           <div className="flex min-w-0 shrink-0 items-center gap-2 md:hidden">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface-2">
               <Logo className="size-5 rounded-md" />
@@ -1559,15 +1566,17 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-4 flex flex-col gap-2.5 border-b border-border pb-3 sm:mb-5 sm:gap-3 sm:pb-4 xl:flex-row xl:items-end xl:justify-between xl:gap-5">
+    <div className="anim-fade-up mb-5 flex flex-col gap-2.5 border-b-2 border-foreground pb-4 sm:mb-6 sm:gap-3 xl:flex-row xl:items-end xl:justify-between xl:gap-5">
       <div className="min-w-0 flex-1">
-        <span aria-hidden className="mb-2 block h-1 w-10 rounded-full bg-primary" />
+        <span aria-hidden className="mb-2.5 block h-1.5 w-14 rounded-full bg-primary" />
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="break-words font-display text-[28px] font-bold leading-[1.08] tracking-[-0.02em] sm:text-[32px]">
+        <h1 className="break-words font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] sm:text-5xl">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 max-w-2xl text-sm leading-5 text-muted-foreground">{description}</p>
+          <p className="mt-2 max-w-2xl text-[15px] leading-6 text-muted-foreground">
+            {description}
+          </p>
         )}
       </div>
       {action && (

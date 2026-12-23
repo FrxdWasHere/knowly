@@ -308,12 +308,12 @@ function Landing() {
 
   return (
     <div
-      className={`min-h-dvh overflow-x-clip bg-background text-foreground ${calmTexture ? "kx-calm" : ""}`}
+      className={`kx-landing min-h-dvh overflow-x-clip bg-background text-foreground ${calmTexture ? "kx-calm" : ""}`}
     >
       <style>{KX_CSS}</style>
       {/* Floating sheet header, inset like the app shell's header bar. */}
-      <header className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-40 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
-        <div className="panel mx-auto flex max-w-6xl items-center gap-1 px-2.5 py-1 sm:gap-2 sm:px-3">
+      <header className="sticky top-0 z-40 border-b-2 border-foreground bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-1 px-3 py-1.5 sm:gap-2 sm:px-5">
           <Link
             to="/"
             className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full pr-1 ${FOCUS_RING}`}
@@ -329,14 +329,14 @@ function Landing() {
 
           <nav
             aria-label="Sections"
-            className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 min-[900px]:flex lg:gap-1"
           >
             {NAV_LINKS.map(([href, label]) => (
               <a
                 key={href}
                 href={href}
                 aria-current={activeSection === href ? "true" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold transition-paper hover:bg-surface-2 hover:text-foreground ${FOCUS_RING} ${activeSection === href ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-[calc(var(--radius)*0.45)] px-2 text-xs font-semibold transition-paper hover:bg-surface-2 hover:text-foreground lg:px-3 lg:text-[13px] ${FOCUS_RING} ${activeSection === href ? "bg-foreground text-background" : "text-muted-foreground"}`}
               >
                 {label}
               </a>
@@ -391,7 +391,7 @@ function Landing() {
               <ArrowUpRight aria-hidden="true" />
             </Button>
             <details
-              className="relative lg:hidden"
+              className="relative min-[900px]:hidden"
               onClick={(event) => {
                 if (event.target instanceof Element && event.target.closest("a")) {
                   event.currentTarget.open = false;
@@ -1277,6 +1277,13 @@ const KX_CSS = `
 .kx-calm .kx-flip,.kx-calm .kx-reveal,.kx-calm .kx-tilt{transition:none}
 .kx-calm .kx-reveal{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.kx-rev-track,.kx-word{animation:none}.kx-line{animation:none;stroke-dashoffset:0}.kx-flip,.kx-reveal,.kx-tilt{transition:none}.kx-reveal{opacity:1;transform:none}}
+/* Fred, 23 Dec 2026: bring back the old font on the landing. The
+   Index Edition mono-uppercase eyebrow/chip treatment stays in the
+   app; the landing keeps its pre-PR-#120 typography (sentence-case
+   12px mono eyebrows, quiet sans pill chips). */
+.kx-landing .eyebrow{display:block;font-size:.75rem;font-weight:500;letter-spacing:.01em;text-transform:none}
+.kx-landing .eyebrow::before{display:none}
+.kx-landing .chip{border:1px solid var(--color-border);border-radius:999px;font-family:inherit;font-size:.75rem;letter-spacing:normal;text-transform:none}
 `;
 
 /** True while the app is in dark mode; follows live theme switches. */

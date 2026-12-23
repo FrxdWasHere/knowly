@@ -33,7 +33,7 @@ export function GradeButtons({
           onClick={() => onGrade(g.id)}
           aria-label={`${g.label} — ${g.hint}. Next review ${formatInterval(previewInterval(card, g.id, config), config?.learningStepMinutes)}. Press ${g.key}.`}
           className={cn(
-            "press group min-h-[56px] rounded-[1.25rem] border-[1.5px] px-4 py-3.5 text-left shadow-[3px_3px_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:translate-y-0 active:shadow-[1px_1px_0_var(--shadow-ink)]",
+            "press group min-h-[56px] rounded-[calc(var(--radius)*0.6)] border-[1.5px] px-4 py-3.5 text-left shadow-[3px_3px_0_var(--shadow-ink)] transition-paper hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:translate-y-0 active:shadow-[1px_1px_0_var(--shadow-ink)]",
             g.className,
           )}
         >

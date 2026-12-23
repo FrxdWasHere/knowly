@@ -31,7 +31,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
 import { Sparkline } from "@/components/ui/sparkline";
 import { Tooltip } from "@/components/ui/tooltip";
-import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
+import { StudyHeatmap, StudyWeekBars } from "@/components/dashboard/study-heatmap";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
 import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
@@ -217,7 +217,7 @@ function Widget({
             <span className="icon-tile size-8 bg-primary/10 text-primary">
               <Icon className="size-4" aria-hidden />
             </span>
-            <span className="truncate">{title}</span>
+            <span className="leading-tight">{title}</span>
           </h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -278,51 +278,6 @@ function greeting() {
  * no special case, and Chromium 109 paints token strokes as-is.
  * The centre carries the real number; the arc never stands alone.
  */
-function ProgressRing({
-  pct,
-  label,
-  center,
-  tone = "primary",
-}: {
-  /** 0–100, clamped. */
-  pct: number;
-  /** Screen-reader description of what the ring measures. */
-  label: string;
-  center: ReactNode;
-  tone?: "primary" | "accent";
-}) {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
-  const radius = 32;
-  const circumference = 2 * Math.PI * radius;
-  return (
-    <div className="relative size-[76px] shrink-0" role="img" aria-label={label}>
-      <svg viewBox="0 0 76 76" className="block size-full -rotate-90" aria-hidden="true">
-        <circle
-          cx="38"
-          cy="38"
-          r={radius}
-          fill="none"
-          stroke="var(--surface-hover)"
-          strokeWidth="8"
-        />
-        <circle
-          cx="38"
-          cy="38"
-          r={radius}
-          fill="none"
-          stroke={tone === "accent" ? "var(--accent)" : "var(--primary)"}
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - clamped / 100)}
-        />
-      </svg>
-      <span className="absolute inset-0 grid place-items-center text-center" aria-hidden="true">
-        {center}
-      </span>
-    </div>
-  );
-}
 
 function Dashboard() {
   const { state, updateSettings } = useKnowly();
@@ -776,7 +731,7 @@ function Dashboard() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-1">{hello}</p>
-            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-[-0.03em] sm:text-3xl">
+            <h1 className="break-words font-display text-3xl font-bold leading-[0.98] tracking-[-0.04em] sm:text-4xl">
               {todayTitle}
             </h1>
             {(() => {
@@ -981,27 +936,26 @@ function Dashboard() {
             className="widget-sky"
             tone="sky"
           >
-            <div className="flex items-center gap-4">
-              {settings.showProgressBars && (
-                <ProgressRing
-                  pct={goalPct}
-                  label={`Today's goal: ${todayCount} of ${settings.dailyGoal} questions answered`}
-                  center={
-                    <span className="kpi-value text-lg">
-                      {Math.round(goalPct)}
-                      <span className="text-xs font-semibold text-muted-foreground">%</span>
-                    </span>
-                  }
-                />
-              )}
+            <div>
               <div className="min-w-0">
-                <p className="kpi-value text-4xl">
+                <p className="kpi-value whitespace-nowrap text-4xl">
                   {todayCount}
                   <span className="text-base font-semibold text-muted-foreground">
                     {" "}
                     / {settings.dailyGoal}
                   </span>
                 </p>
+                <p className="mt-1 text-sm font-bold text-primary">
+                  {Math.round(goalPct)}% of today's goal
+                </p>
+                {settings.showProgressBars && (
+                  <Progress
+                    className="mt-2"
+                    value={todayCount}
+                    max={Math.max(1, settings.dailyGoal)}
+                    aria-label={`Today's goal: ${todayCount} of ${settings.dailyGoal} questions answered`}
+                  />
+                )}
                 <p
                   className={cn(
                     "mt-1.5 text-sm font-semibold",
@@ -1025,7 +979,7 @@ function Dashboard() {
             onHide={hide}
             chrome={chromeFor("subjects")}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
               {rows.map((s) => {
                 const bar = subjectRowProgress(s);
                 return (
@@ -1064,18 +1018,10 @@ function Dashboard() {
             className="widget-grape"
             tone="grape"
           >
-            <div className="flex items-center gap-4">
-              {settings.showProgressBars && (
-                <ProgressRing
-                  pct={pct}
-                  tone="accent"
-                  label={`Level ${level}: ${intoLevel} of ${needed} XP towards the next level`}
-                  center={<span className="kpi-value text-base">Lv {level}</span>}
-                />
-              )}
+            <div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="kpi-value text-4xl">Lv {level}</span>
+                  <span className="kpi-value whitespace-nowrap text-4xl">Lv {level}</span>
                   <span className="chip tabular-nums">
                     {intoLevel}/{needed} XP
                   </span>
@@ -1108,6 +1054,7 @@ function Dashboard() {
             <p className="mt-1.5 text-sm text-muted-foreground">
               {formatDuration(progress.studyTimeMs)} studied in total
             </p>
+            <StudyWeekBars dayCounts={progress.studyDays} className="mt-4" />
             <StudyHeatmap dayCounts={progress.studyDays} weeks={16} className="mt-4" />
           </Widget>
         )}
@@ -1122,18 +1069,13 @@ function Dashboard() {
             className="widget-lemon"
             tone="lemon"
           >
-            <div className="flex items-center gap-4">
-              {settings.showProgressBars && totalCards > 0 && (
-                <ProgressRing
-                  pct={(dueNow / totalCards) * 100}
-                  label={`${dueNow} of ${totalCards} cards due now`}
-                  center={<span className="kpi-value text-lg text-primary">{dueNow}</span>}
-                />
-              )}
+            <div>
               <div className="min-w-0">
-                <p className="kpi-value text-4xl text-primary">{dueNow}</p>
+                <p className="kpi-value whitespace-nowrap text-4xl text-primary">
+                  {dueNow} <span className="text-base font-semibold">due</span>
+                </p>
                 <p className="mt-1.5 text-sm text-muted-foreground">
-                  due now · {unmastered} still unmastered · {accuracy}% lifetime accuracy
+                  {unmastered} still unmastered · {accuracy}% lifetime accuracy
                 </p>
               </div>
             </div>
@@ -1218,7 +1160,7 @@ function Dashboard() {
                     key={w.concept}
                     className="panel-quiet flex min-h-11 items-center justify-between gap-2 px-3.5 py-2"
                   >
-                    <span className="truncate">
+                    <span className="min-w-0 break-words">
                       <MathText text={w.concept} />
                     </span>
                     <span className="chip shrink-0 border-destructive/30 bg-destructive/10 font-mono text-destructive">
@@ -1248,7 +1190,7 @@ function Dashboard() {
             onHide={hide}
             chrome={chromeFor("decks")}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
               {[...decks]
                 .sort((a, b) => (b.lastStudiedAt ?? b.createdAt) - (a.lastStudiedAt ?? a.createdAt))
                 .slice(0, 4)
@@ -1264,7 +1206,9 @@ function Dashboard() {
                       style={{ background: d.color }}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{d.title}</span>
+                      <span className="block truncate text-sm font-semibold" title={d.title}>
+                        {d.title}
+                      </span>
                       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                         {d.questions.length} questions
                         <SrsDueChip deck={d} />
@@ -1284,7 +1228,7 @@ function Dashboard() {
             onHide={hide}
             chrome={chromeFor("courses")}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
               {courseList.map((c) => {
                 const stats = courseStats(c, courseProgress[c.id]);
                 return (
@@ -1298,7 +1242,9 @@ function Dashboard() {
                       {c.emoji || "📘"}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold">{c.title}</span>
+                      <span className="block truncate text-sm font-semibold" title={c.title}>
+                        {c.title}
+                      </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
                         lessons · {c.subject}
@@ -1318,7 +1264,9 @@ function Dashboard() {
                     {m.emoji || "📦"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{m.title}</span>
+                    <span className="block truncate text-sm font-semibold" title={m.title}>
+                      {m.title}
+                    </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {m.questions.length} questions · {m.subject}
                     </span>
@@ -1352,7 +1300,9 @@ function Dashboard() {
                       to="/papers"
                       className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
                     >
-                      <span className="truncate font-semibold">{p.title}</span>
+                      <span className="truncate font-semibold" title={p.title}>
+                        {p.title}
+                      </span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {p.questions.length} questions ·{" "}
                         {best ? `best ${best.percentage}%` : "no sittings yet"}
@@ -1474,7 +1424,7 @@ function Dashboard() {
             onHide={hide}
             chrome={chromeFor("notebooks")}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2">
               {notebookList.map((n) => (
                 <Link
                   key={n.id}
@@ -1486,7 +1436,9 @@ function Dashboard() {
                     {n.emoji || "📓"}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{n.title}</span>
+                    <span className="block truncate text-sm font-semibold" title={n.title}>
+                      {n.title}
+                    </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                       {n.pageIds.length} pages
                       {n.subject ? ` · ${n.subject}` : ""}

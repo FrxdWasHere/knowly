@@ -4571,3 +4571,360 @@ html {
     column-rule: none;
   }
 }
+
+/* =====================================================================
+ * Brand-new look — "Index Edition" (Ultimate Mission, Track C).
+ *
+ * Same Paper & Ink colours and fonts, new composition: the app reads
+ * like a ruled index-card box instead of a stack of soft sheets.
+ * Graph-paper canvas, sharper corners, ink-edged cards with a hard
+ * offset shadow, mono uppercase section labels with a coral tick,
+ * squared chips, an ink dashboard masthead, and denser hierarchy.
+ * Patterns reimplemented from the Phase 3 shortlist (bento spans,
+ * streak bars, empty/skeleton anatomy, sticky section nav) — no
+ * vendored code, no new dependency.
+ *
+ * Guardrails kept: screen-only (print output untouched), dark boxes
+ * match the page background exactly with no shadow (Fred's rule),
+ * papers keep their own light skins (nothing here targets
+ * .paper-skin/.light-sheet/.exam-paper/.print-page), Potato Mode and
+ * reduced motion still everything through the central rules above,
+ * and no colour-mix/oklch additions (Chromium 109 paints as-is).
+ * ===================================================================== */
+@media screen {
+  :root {
+    --edge: oklch(0.8 0.016 82);
+    --card-shadow: 5px 5px 0 rgba(27, 22, 16, 0.1);
+    --card-shadow-hover: 8px 8px 0 rgba(27, 22, 16, 0.14);
+  }
+  .dark {
+    --edge: oklch(0.37 0.01 75);
+    --card-shadow: none;
+    --card-shadow-hover: none;
+  }
+
+  /* Graph-paper canvas replaces the dot grid: ruled both ways at a
+     wide pitch, with a coral margin rule down the content edge. */
+  body {
+    background-image:
+      linear-gradient(rgba(27, 22, 16, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(27, 22, 16, 0.045) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .dark body {
+    background-image:
+      linear-gradient(rgba(245, 240, 230, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245, 240, 230, 0.05) 1px, transparent 1px);
+  }
+
+  /* Index cards: sharper corners tied to the radius setting, a real
+     ink edge, and the hard offset shadow as the resting elevation. */
+  .panel,
+  .bento-cell,
+  .sticker-card,
+  .kpi-tile {
+    border: 1.5px solid var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+    box-shadow: var(--card-shadow);
+  }
+  .panel-quiet {
+    border: 1.5px solid var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+  }
+  .panel-outline {
+    border: 1.5px solid var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+  }
+  .sticker-card:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--card-shadow-hover);
+  }
+  .block-hover:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--card-shadow-hover);
+  }
+  .block-hover:active {
+    transform: translate(0, 0);
+    box-shadow: var(--card-shadow);
+  }
+
+  /* Dark: no sticking-out boxes — fill matches the page exactly,
+     edge drops to the hairline, shadow goes away entirely. */
+  .dark .panel,
+  .dark .workspace .panel,
+  .dark .panel-quiet,
+  .dark .panel-outline,
+  .dark .bento-cell,
+  .dark .sticker-card,
+  .dark .kpi-tile {
+    background: var(--background);
+    border-color: var(--border);
+    box-shadow: none;
+  }
+  .dark .sticker-card:hover,
+  .dark .block-hover:hover {
+    box-shadow: none;
+  }
+
+  /* Section labels become index tabs: mono, uppercase, coral tick. */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  /* Widget headers already carry an icon tile; a tick as well
+     squeezes narrow bento titles into truncation. */
+  .eyebrow:has(> .icon-tile)::before {
+    display: none;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 0.875rem;
+    height: 3px;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+
+  /* Chips and icon tiles square off to match the cards. */
+  .chip {
+    border: 1.5px solid var(--edge);
+    border-radius: 0.375rem;
+    font-family: var(--font-mono-family);
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .dark .chip {
+    border-color: var(--border);
+    background: var(--background);
+  }
+  .icon-tile {
+    border-radius: calc(var(--radius) * 0.45);
+  }
+  .sticker-chip {
+    border-radius: 0.375rem;
+    box-shadow: 2px 2px 0 rgba(27, 22, 16, 0.16);
+  }
+  .dark .sticker-chip {
+    box-shadow: none;
+  }
+
+  /* KPI figures get editorial scale; labels go mono-uppercase. */
+  .kpi-label {
+    font-family: var(--font-mono-family);
+    font-size: 0.6875rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .kpi-value {
+    letter-spacing: -0.04em;
+  }
+
+  /* Empty states: a blank index card — ruled, dashed ink edge. */
+  .empty-state {
+    border: 2px dashed var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+    background-image:
+      linear-gradient(rgba(27, 22, 16, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(27, 22, 16, 0.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .dark .empty-state {
+    border-color: var(--border);
+    background-color: var(--background);
+    background-image:
+      linear-gradient(rgba(245, 240, 230, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245, 240, 230, 0.05) 1px, transparent 1px);
+  }
+  .skeleton {
+    border-radius: 0.25rem;
+  }
+
+  /* Page titles: bigger, tighter, editorial. Papers/print excluded. */
+  .workspace main h1:not(.exam-paper h1):not(.paper-skin h1):not(.light-sheet h1) {
+    letter-spacing: -0.04em;
+    line-height: 0.98;
+  }
+  .workspace main h2 {
+    letter-spacing: -0.025em;
+  }
+
+  /* Dashboard masthead: an ink band in daylight. In dark it obeys
+     the no-box rule (page-matched fill, coral rule only). */
+  .workspace .dashboard-hero {
+    border-top: none;
+    border-left: 6px solid var(--primary);
+    padding: 1.25rem 1.5rem;
+  }
+  .workspace .dashboard-hero::after {
+    border-color: rgba(245, 240, 230, 0.25);
+  }
+  :root:not(.dark) .workspace .dashboard-hero {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  /* Astryx heading colour would keep the masthead title ink-on-ink;
+     the hero title follows the band in both modes. */
+  :root:not(.dark) .workspace .dashboard-hero h1 {
+    color: var(--background);
+  }
+  .dark .workspace .dashboard-hero h1 {
+    color: var(--foreground);
+  }
+  :root:not(.dark) .workspace .dashboard-hero .eyebrow {
+    color: var(--block-lemon);
+  }
+  :root:not(.dark) .workspace .dashboard-hero .text-muted-foreground {
+    color: rgba(250, 247, 240, 0.72);
+  }
+  .dark .workspace .dashboard-hero {
+    background: var(--background);
+    border-left-color: var(--primary);
+  }
+  .workspace .dashboard-widget {
+    border-top-width: 4px;
+  }
+  .workspace .dashboard-widget-header {
+    border-bottom: 1.5px solid var(--edge);
+  }
+  .dark .workspace .dashboard-widget-header {
+    border-bottom-color: var(--border);
+  }
+
+  /* Sticky jump nav (settings sections, print studios): an index
+     tab strip that stays under the shell header while scrolling. */
+  .jump-nav {
+    position: sticky;
+    top: 4.75rem;
+    z-index: 20;
+    display: flex;
+    gap: 0.375rem;
+    overflow-x: auto;
+    padding: 0.375rem;
+    border: 1.5px solid var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+    background: var(--surface);
+    box-shadow: var(--card-shadow);
+    scrollbar-width: none;
+  }
+  .jump-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .dark .jump-nav {
+    background: var(--background);
+    border-color: var(--border);
+    box-shadow: none;
+  }
+  .jump-nav a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: calc(var(--radius) * 0.45);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    transition:
+      background-color var(--motion-fast) var(--ease-standard),
+      color var(--motion-fast) var(--ease-standard);
+  }
+  .jump-nav a:hover {
+    background: var(--surface-2);
+    color: var(--foreground);
+  }
+  .jump-nav a .jump-nav-index {
+    font-family: var(--font-mono-family);
+    font-size: 0.625rem;
+    font-weight: 600;
+    color: var(--primary);
+  }
+
+  /* Seven-day streak bars (dashboard): real per-day counts, coral
+     for today, ink for studied days, hairline for rest days. */
+  .week-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.375rem;
+    height: 3.5rem;
+  }
+  .week-bars .week-bar {
+    flex: 1;
+    min-height: 4px;
+    border-radius: 3px 3px 0 0;
+    background: var(--surface-hover);
+  }
+  .week-bars .week-bar[data-studied="true"] {
+    background: var(--foreground);
+  }
+  .week-bars .week-bar[data-today="true"] {
+    background: var(--primary);
+  }
+  .dark .week-bars .week-bar[data-studied="true"] {
+    background: var(--foreground);
+  }
+
+  /* Study/quiz answer surfaces: index-card options with a mono
+     key hint; selected state is ink, never colour-only. */
+  .answer-card {
+    border: 1.5px solid var(--edge);
+    border-radius: calc(var(--radius) * 0.6);
+    box-shadow: 3px 3px 0 rgba(27, 22, 16, 0.08);
+    transition:
+      transform var(--motion-fast) var(--ease-out-paper),
+      box-shadow var(--motion-fast) var(--ease-out-paper),
+      border-color var(--motion-fast) var(--ease-standard);
+  }
+  .answer-card:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 rgba(27, 22, 16, 0.12);
+    border-color: var(--foreground);
+  }
+  .dark .answer-card {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+  /* Answer states carry their own border so the unlayered card edge
+     above never swallows the selected/correct/wrong signal. */
+  .answer-card.is-selected {
+    border-color: var(--primary);
+    box-shadow: 4px 4px 0 rgba(27, 22, 16, 0.14);
+  }
+  .answer-card.is-correct {
+    border-color: var(--success);
+  }
+  .answer-card.is-wrong {
+    border-color: var(--destructive);
+  }
+  .dark .answer-card.is-selected,
+  .dark .answer-card.is-correct,
+  .dark .answer-card.is-wrong {
+    box-shadow: none;
+  }
+  .dark .answer-card:hover {
+    border-color: var(--foreground);
+    box-shadow: none;
+  }
+}
+@media screen {
+  /* Potato / reduced motion: the new hover lifts and ruled empty
+     cards still completely (central rules kill transitions; these
+     kill the resting transform/texture the block above adds). */
+  .potato-mode .sticker-card:hover,
+  .reduce-motion .sticker-card:hover,
+  .potato-mode .block-hover:hover,
+  .reduce-motion .block-hover:hover,
+  .potato-mode .answer-card:hover,
+  .reduce-motion .answer-card:hover {
+    transform: none;
+  }
+  .potato-mode .empty-state {
+    background-image: none;
+  }
+}

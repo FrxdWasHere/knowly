@@ -170,8 +170,9 @@ function Group({
   footer?: string;
   children: React.ReactNode;
 }) {
+  const sectionId = `settings-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <section className="anim-fade-up">
+    <section id={sectionId} className="anim-fade-up scroll-mt-36">
       <div className="flex items-center gap-3 px-1 pb-2.5">
         <h2 className="eyebrow shrink-0">{title}</h2>
         <span aria-hidden className="h-px flex-1 bg-border" />
@@ -831,6 +832,27 @@ function SettingsPage() {
           </Button>
         }
       />
+
+      <nav className="jump-nav print-hide mb-6" aria-label="Settings sections">
+        {[
+          "Account",
+          "Profile",
+          "Appearance",
+          "Accessibility",
+          "Study",
+          "Gamification",
+          "Offline & install",
+          "Data & Storage",
+          "About",
+        ].map((label, index) => (
+          <a key={label} href={`#settings-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+            <span aria-hidden className="jump-nav-index">
+              {String(index + 1).padStart(2, "0")}
+            </span>
+            {label}
+          </a>
+        ))}
+      </nav>
 
       <div className="space-y-9">
         {/* Profile banner, iOS Apple-Account style */}

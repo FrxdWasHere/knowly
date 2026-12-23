@@ -16,13 +16,6 @@ import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Selector } from "@astryxdesign/core/Selector";
 import { SrsStatusBadge } from "@/components/srs/srs-status-badge";
 import { LabelChips } from "@/components/binder/label-picker";
@@ -168,20 +161,19 @@ function DeckLibrary() {
               ]}
             />
             {state.labels.length > 0 && (
-              <Select value={labelFilter} onValueChange={setLabelFilter}>
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All labels</SelectItem>
-                  {state.labels.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>
-                      {l.emoji ? `${l.emoji} ` : ""}
-                      {l.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Selector
+                label="Filter by label"
+                isLabelHidden
+                value={labelFilter}
+                onChange={(next) => next && setLabelFilter(next)}
+                options={[
+                  { value: "all", label: "All labels" },
+                  ...state.labels.map((l) => ({
+                    value: l.id,
+                    label: l.emoji ? `${l.emoji} ${l.name}` : l.name,
+                  })),
+                ]}
+              />
             )}
             <ViewToggle view={view} onChange={setView} label="Deck library layout" />
           </div>
@@ -320,7 +312,7 @@ function DeckLibrary() {
                 <div
                   className={cn(
                     "shrink-0",
-                    view === "grid" ? "h-2 w-full" : "h-2 w-full sm:h-auto sm:w-2",
+                    view === "grid" ? "h-2.5 w-full" : "h-2.5 w-full sm:h-auto sm:w-2.5",
                   )}
                   style={{ background: d.color }}
                   aria-hidden
@@ -356,7 +348,7 @@ function DeckLibrary() {
                   <Link
                     to="/decks/$deckId"
                     params={{ deckId: d.id }}
-                    className="font-display text-lg font-semibold tracking-tight transition-colors hover:text-primary"
+                    className="font-display text-[22px] font-bold leading-tight tracking-[-0.03em] transition-colors hover:text-primary"
                   >
                     {d.title}
                   </Link>

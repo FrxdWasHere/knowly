@@ -65,7 +65,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
 
   return (
     <div className="border-t border-border pt-5">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-col gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
             <CalendarClock className="size-3.5" /> Exam readiness
@@ -74,7 +74,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
             Pick your exam date and daily pace — Knowly tells you what to do each day to be ready.
           </p>
         </div>
-        <label className="flex items-center gap-2 text-xs">
+        <label className="flex flex-wrap items-center gap-2 text-xs">
           Exam date
           <input
             type="date"
@@ -83,7 +83,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
             className="min-h-[44px] rounded-xl border border-input bg-surface px-3 text-xs outline-none transition-paper focus:border-primary focus:ring-4 focus:ring-primary/15"
           />
         </label>
-        <label className="flex items-center gap-2 text-xs">
+        <label className="flex flex-wrap items-center gap-2 text-xs">
           Cards / day
           <input
             type="number"
@@ -134,7 +134,7 @@ export function ExamReadinessPanel({ decks }: { decks: Deck[] }) {
               )}
             </span>
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-2">
             {readiness.perDeck
               .filter((d) => d.workload > 0)
               .map((d) => (

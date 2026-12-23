@@ -242,14 +242,14 @@ function ExamsPage() {
             return (
               <li
                 key={exam.id}
-                className={`panel relative p-4 ${selectionCardClass(selection, exam.id)}`}
+                className={`panel block-hover relative p-5 ${selectionCardClass(selection, exam.id)}`}
               >
                 <SelectionOverlay selection={selection} id={exam.id} label={exam.title} />
                 <SelectionCheckbox selection={selection} id={exam.id} label={exam.title} />
-                <p className="text-xs font-semibold uppercase tracking-wide opacity-60">
-                  {exam.subject}
-                </p>
-                <h2 className="mt-1 font-semibold leading-snug">{exam.title}</h2>
+                <p className="eyebrow">{exam.subject}</p>
+                <h2 className="mt-2 font-display text-[22px] font-bold leading-tight tracking-[-0.03em]">
+                  {exam.title}
+                </h2>
                 <p className="mt-1 text-sm opacity-70">
                   {stats.sections} sections · {stats.questions} questions · {stats.points} marks
                   {exam.timeLimitMinutes ? ` · ${exam.timeLimitMinutes} min` : ""}

@@ -35,7 +35,7 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
           </span>
         )}
       </span>
-      <span className="mt-1.5 line-clamp-2 w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
+      <span className="mt-1.5 break-words w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
         {icon.label}
       </span>
     </>

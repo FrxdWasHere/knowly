@@ -37,7 +37,10 @@ function EmptyState({
 }: EmptyStateProps) {
   const iconTile = Icon ? (
     <span
-      className={cn("icon-tile bg-primary/10 text-primary", compact ? "size-10" : "size-12")}
+      className={cn(
+        "icon-tile border-[1.5px] border-foreground bg-foreground text-background shadow-[3px_3px_0_var(--primary)] dark:shadow-none",
+        compact ? "size-10" : "size-12",
+      )}
       aria-hidden="true"
     >
       <Icon className={compact ? "size-5" : "size-6"} />
@@ -67,7 +70,7 @@ function EmptyState({
           <p
             className={cn(
               "font-display font-semibold text-foreground",
-              compact ? "text-base" : "text-lg",
+              compact ? "text-lg" : "text-2xl tracking-[-0.03em]",
             )}
           >
             {title}
