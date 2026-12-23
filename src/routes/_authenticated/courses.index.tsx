@@ -207,7 +207,7 @@ function CoursesPage() {
             />
           </div>
           <Select value={sort} onValueChange={(value) => setSort(value as CourseSort)}>
-            <SelectTrigger className="w-44" aria-label="Sort courses">
+            <SelectTrigger className="w-52" aria-label="Sort courses">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

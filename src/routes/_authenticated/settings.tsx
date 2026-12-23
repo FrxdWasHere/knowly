@@ -822,7 +822,7 @@ function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        eyebrow="Preferences"
+        eyebrow="Settings"
         title="Settings"
         description="Everything is stored on this device and kept in step with your account."
         action={
@@ -901,7 +901,7 @@ function SettingsPage() {
           )}
         </Group>
 
-        <Group title="Profile" footer="Used across the dashboard, arena and reports.">
+        <Group title="Profile" footer="Used across the dashboard, study sessions and reports.">
           <div className="px-5 py-4">
             <Label className="text-[15px]">Avatar</Label>
             <div className="mt-2 flex flex-wrap gap-1.5 items-center">
@@ -1102,21 +1102,25 @@ function SettingsPage() {
             tint="--primary"
             label="Notify me about chat messages"
             hint={
-              chatPermission === "granted"
+              chatPrefs.enabled && chatPermission === "granted"
                 ? "On — new messages notify you while Knowly is in the background"
-                : "Asks the browser for permission first"
+                : !chatPrefs.enabled && chatPermission === "granted"
+                  ? "Off — browser permission is granted, turn on to receive alerts"
+                  : "Asks the browser for permission first"
             }
             checked={chatPrefs.enabled}
             onChange={(v) => void toggleChatNotifications(v)}
           />
-          <ToggleRow
-            icon={AtSign}
-            tint="--accent"
-            label="Only @mentions"
-            hint="Off notifies you for every DM and group message"
-            checked={chatPrefs.mentionsOnly}
-            onChange={(v) => setChatPrefs({ mentionsOnly: v })}
-          />
+          <div className={cn(!chatPrefs.enabled && "opacity-55")}>
+            <ToggleRow
+              icon={AtSign}
+              tint="--accent"
+              label="Only @mentions"
+              hint="Off notifies you for every DM and group message"
+              checked={chatPrefs.mentionsOnly}
+              onChange={(v) => setChatPrefs({ mentionsOnly: v })}
+            />
+          </div>
           <div className="px-5 py-3">
             <ChatPushSetup />
           </div>

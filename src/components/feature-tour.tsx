@@ -77,7 +77,7 @@ export function FeatureTour({
         if (!next) onDismiss();
       }}
     >
-      <DialogContent className="max-w-4xl overflow-hidden p-0">
+      <DialogContent className="max-w-4xl overflow-hidden bg-surface p-0 opacity-100">
         <div className="grid sm:grid-cols-[0.82fr_1.18fr]">
           <div className="relative flex min-h-52 flex-col overflow-hidden bg-surface-2 p-6 text-foreground sm:min-h-[460px] sm:p-7">
             <div className="eyebrow relative">{product}</div>
@@ -139,13 +139,14 @@ export function FeatureTour({
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={onDismiss}
-                  className="min-h-11 px-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
                 >
                   Skip tour
-                </button>
+                </Button>
                 <div className="flex items-center gap-2">
                   {index > 0 && (
                     <Button variant="outline" size="sm" onClick={() => setIndex(index - 1)}>

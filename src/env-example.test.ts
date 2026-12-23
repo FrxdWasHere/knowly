@@ -33,7 +33,8 @@ describe(".env.example (#119)", () => {
 
   it("has no filled-in values anywhere (SEC-26)", () => {
     const text = readFileSync(ENV_EXAMPLE, "utf8");
-    for (const line of text.split("\n")) {
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trimEnd();
       if (/^[A-Z_]+=/.test(line)) expect(line).toMatch(/^[A-Z_]+=$/);
     }
   });

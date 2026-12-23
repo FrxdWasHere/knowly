@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const read = (relative: string) =>
-  readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
+  readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8").replace(/\r\n/g, "\n");
 
 describe("shuffle audit — interactive renderer (quiz, checkpoints, course quiz, review, study, arena, live)", () => {
   it("MatchingQuestion shuffles the left-hand prompts, not just the right-hand bank", () => {
