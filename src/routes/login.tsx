@@ -169,10 +169,9 @@ function LoginPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState(false);
-  // Replace-workspace confirmation for the demo, as a themed dialog
-  // (the last native window.confirm in the app). Null = not asking;
-  // otherwise carries whether a quarantined recovery copy is at stake,
-  // which changes the wording.
+  // Themed replacement for the old window.confirm before the demo
+  // replaces a local workspace: { quarantined } while awaiting the
+  // user's call, null when no confirmation is pending.
   const [demoConfirm, setDemoConfirm] = useState<{ quarantined: boolean } | null>(null);
   // FOSS audit items 5/22: explicit agreement + age/guardian
   // attestation at signup, unticked by default, signup mode only.
@@ -230,7 +229,7 @@ function LoginPage() {
     else if (errors.agreement) agreementInputRef.current?.focus();
   };
 
-  const enterDemoProfile = async (confirmed = false) => {
+  const enterDemoProfile = async (replacementConfirmed = false) => {
     const generation = ++demoGenerationRef.current;
     // Still ours to write? Same attempt, page still mounted (unmount bumps
     // the generation), and no real account has taken over meanwhile.
@@ -274,10 +273,7 @@ function LoginPage() {
       state.papers.length > 0 ||
       state.readingHighlights.length > 0 ||
       state.progress.lifetimeXp > 0;
-    if (hasExistingWorkspace && !confirmed) {
-      // Ask in the themed dialog; confirming re-enters with
-      // confirmed=true and re-runs every guard above from scratch, so
-      // nothing about the workspace can change underneath the answer.
+    if (hasExistingWorkspace && !replacementConfirmed) {
       setDemoConfirm({ quarantined });
       return;
     }
@@ -504,10 +500,10 @@ function LoginPage() {
   // offline, never presented as a real sign-in. enterDemoProfile keeps
   // its own guards (signed-in account, still loading, replace-workspace
   // confirmation); this wrapper only adds busy/error presentation.
-  const openDemoProfile = async () => {
+  const openDemoProfile = async (replacementConfirmed = false) => {
     setDemoBusy(true);
     try {
-      await enterDemoProfile();
+      await enterDemoProfile(replacementConfirmed);
     } catch (demoError) {
       setError(
         demoError instanceof Error
@@ -1032,25 +1028,11 @@ function LoginPage() {
             ? "Your saved library couldn't be read and a recovery copy is preserved. Loading the demo replaces the current workspace and, once the demo is ready, discards that preserved copy. Cancel to keep it and recover from Snapshots instead."
             : "This replaces the current local workspace. Export a backup first if you need it."
         }
-        confirmLabel="Load demo"
+        confirmLabel="Replace workspace"
         cancelLabel="Keep my workspace"
         destructive
         busy={demoBusy}
-        onConfirm={async () => {
-          setDemoConfirm(null);
-          setDemoBusy(true);
-          try {
-            await enterDemoProfile(true);
-          } catch (demoError) {
-            setError(
-              demoError instanceof Error
-                ? demoError.message
-                : "Couldn't load the demo profile. Try again.",
-            );
-          } finally {
-            setDemoBusy(false);
-          }
-        }}
+        onConfirm={() => openDemoProfile(true)}
       />
     </main>
   );

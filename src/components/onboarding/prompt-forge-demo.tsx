@@ -120,7 +120,12 @@ export function PromptForgeDemo() {
             )}
           </button>
         </div>
-        <pre className="overflow-x-auto px-3 py-2 font-mono text-xs leading-relaxed text-foreground">
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label="Sample prompt"
+          className="overflow-x-auto px-3 py-2 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
           {PROMPT_FORGE_SAMPLE_PROMPT}
         </pre>
       </div>

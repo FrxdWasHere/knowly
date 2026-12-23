@@ -833,6 +833,7 @@ function BlockEditor({
       )}
       {block.type === "callout" && (
         <select
+          aria-label="Callout tone"
           value={block.tone ?? "info"}
           onChange={(event) =>
             onChange({ ...block, tone: event.target.value as CourseBlock["tone"] })

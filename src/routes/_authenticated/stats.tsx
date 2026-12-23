@@ -119,8 +119,21 @@ function StatsPage() {
         <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.01em]">
           Last 12 weeks
         </h2>
-        <div className="mt-4 overflow-x-auto pb-1">
-          <div className="grid min-w-max grid-flow-col grid-rows-7 gap-1">
+        <p className="sr-only">
+          Activity heatmap, last 12 weeks: {heatmap.filter((d) => d.count > 0).length} active days,{" "}
+          {heatmap.reduce((sum, d) => sum + d.count, 0)} answers in total. Busiest day:{" "}
+          {maxCount === 1 && heatmap.every((d) => d.count === 0)
+            ? "none yet"
+            : `${heatmap.reduce((best, d) => (d.count > best.count ? d : best), heatmap[0]).key} with ${Math.max(...heatmap.map((d) => d.count))} answers`}
+          .
+        </p>
+        <div
+          className="mt-4 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          tabIndex={0}
+          role="region"
+          aria-label="Activity heatmap, last 12 weeks"
+        >
+          <div className="grid min-w-max grid-flow-col grid-rows-7 gap-1" aria-hidden="true">
             {heatmap.map((d) => {
               const intensity = d.count === 0 ? 0 : Math.ceil((d.count / maxCount) * 4);
               return (

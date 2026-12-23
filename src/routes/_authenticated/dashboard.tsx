@@ -208,7 +208,7 @@ function Widget({
             type="button"
             {...chrome.gripProps}
             className={cn(
-              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
             )}
           >
             <GripVertical className="size-4" />
@@ -229,7 +229,7 @@ function Widget({
                 aria-label={`Reset ${title} to auto size`}
                 onClick={chrome.onResetSize}
                 className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
                 )}
               >
                 <RotateCcw className="size-3.5" />
@@ -241,7 +241,7 @@ function Widget({
               aria-label={`Hide ${title} widget`}
               onClick={() => onHide(id)}
               className={cn(
-                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
               )}
             >
               <EyeOff className="size-3.5" />
@@ -254,7 +254,7 @@ function Widget({
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-surface-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -854,7 +854,7 @@ function Dashboard() {
                   aria-label="Customise launcher apps"
                   title="Customise launcher apps"
                   onClick={openLauncherEditor}
-                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                 >
                   <Pencil className="size-3.5" aria-hidden /> Customise
                 </button>

@@ -223,6 +223,12 @@ function ReportPage() {
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">
                   Questions per day
                 </h3>
+                {/* Text alternative: the bars were aria-hidden with
+                    only title tooltips, so the per-day counts were
+                    unavailable to screen readers (and touch). */}
+                <p className="sr-only">
+                  {daily.map(([day, n]) => `${isoDate(day)}: ${n} questions`).join(". ")}.
+                </p>
                 <div className="mt-3 flex h-28 items-end gap-1" aria-hidden="true">
                   {daily.map(([day, n]) => (
                     <div
@@ -239,30 +245,37 @@ function ReportPage() {
             {perDeck.length > 0 && (
               <section className="mt-8">
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">By deck</h3>
-                <Table className="mt-3">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-0">Deck</TableHead>
-                      <TableHead>Sessions</TableHead>
-                      <TableHead>Answered</TableHead>
-                      <TableHead>Accuracy</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {perDeck.map(([title, v]) => (
-                      <TableRow key={title} className="print:border-gray-300">
-                        <TableCell className="max-w-[46vw] break-words pl-0 font-medium">
-                          {title}
-                        </TableCell>
-                        <TableCell>{v.sessions}</TableCell>
-                        <TableCell>{v.answered}</TableCell>
-                        <TableCell>
-                          {v.answered ? Math.round((v.correct / v.answered) * 100) : 0}%
-                        </TableCell>
+                <div
+                  className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Sessions by deck table"
+                >
+                  <Table className="mt-3">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="pl-0">Deck</TableHead>
+                        <TableHead>Sessions</TableHead>
+                        <TableHead>Answered</TableHead>
+                        <TableHead>Accuracy</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {perDeck.map(([title, v]) => (
+                        <TableRow key={title} className="print:border-gray-300">
+                          <TableCell className="max-w-[46vw] break-words pl-0 font-medium">
+                            {title}
+                          </TableCell>
+                          <TableCell>{v.sessions}</TableCell>
+                          <TableCell>{v.answered}</TableCell>
+                          <TableCell>
+                            {v.answered ? Math.round((v.correct / v.answered) * 100) : 0}%
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>{" "}
               </section>
             )}
           </>

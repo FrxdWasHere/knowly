@@ -207,63 +207,70 @@ function GradebookPage() {
         {data.decks.length === 0 ? (
           <p className="px-6 py-6 text-sm text-muted-foreground">No decks yet.</p>
         ) : (
-          <Table className="min-w-[640px]">
-            <TableHeader>
-              <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
-                <TableHead className="px-6">Deck</TableHead>
-                <TableHead>Mastery</TableHead>
-                <TableHead>Attempts</TableHead>
-                <TableHead>Average</TableHead>
-                <TableHead>Best</TableHead>
-                <TableHead>Last</TableHead>
-                <TableHead className="px-6">Trend</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.decks.map((deck) => (
-                <TableRow key={deck.deckId}>
-                  <TableCell className="px-6">
-                    <Link
-                      to="/decks/$deckId"
-                      params={{ deckId: deck.deckId }}
-                      className="font-medium hover:underline"
-                    >
-                      {deck.deckTitle}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {deck.subject} · pass mark {deck.passingScore}%
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <span className="tabular-nums">
-                      {deck.masteredCount}/{deck.questionCount}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {" "}
-                      ({Math.round(deck.mastery * 100)}%)
-                    </span>
-                  </TableCell>
-                  <TableCell>{deck.attempts}</TableCell>
-                  <TableCell>
-                    <AccuracyBar value={deck.average} />
-                  </TableCell>
-                  <TableCell>{formatPct(deck.best)}</TableCell>
-                  <TableCell>
-                    {formatDate(deck.lastAttemptAt)}
-                    {deck.lastPercentage !== null && (
+          <div
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            tabIndex={0}
+            role="region"
+            aria-label="Grades by deck table"
+          >
+            <Table className="min-w-[640px]">
+              <TableHeader>
+                <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
+                  <TableHead className="px-6">Deck</TableHead>
+                  <TableHead>Mastery</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Average</TableHead>
+                  <TableHead>Best</TableHead>
+                  <TableHead>Last</TableHead>
+                  <TableHead className="px-6">Trend</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.decks.map((deck) => (
+                  <TableRow key={deck.deckId}>
+                    <TableCell className="px-6">
+                      <Link
+                        to="/decks/$deckId"
+                        params={{ deckId: deck.deckId }}
+                        className="font-medium hover:underline"
+                      >
+                        {deck.deckTitle}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {deck.subject} · pass mark {deck.passingScore}%
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <span className="tabular-nums">
+                        {deck.masteredCount}/{deck.questionCount}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {" "}
-                        · {deck.lastPercentage}%
+                        ({Math.round(deck.mastery * 100)}%)
                       </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="px-6">
-                    <TrendCell trend={deck.trend} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    </TableCell>
+                    <TableCell>{deck.attempts}</TableCell>
+                    <TableCell>
+                      <AccuracyBar value={deck.average} />
+                    </TableCell>
+                    <TableCell>{formatPct(deck.best)}</TableCell>
+                    <TableCell>
+                      {formatDate(deck.lastAttemptAt)}
+                      {deck.lastPercentage !== null && (
+                        <span className="text-xs text-muted-foreground">
+                          {" "}
+                          · {deck.lastPercentage}%
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-6">
+                      <TrendCell trend={deck.trend} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </section>
 
@@ -302,36 +309,43 @@ function GradebookPage() {
                   </span>
                 </div>
                 {course.assessments.length > 0 && (
-                  <Table className="mt-3 min-w-[480px]">
-                    <TableHeader>
-                      <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
-                        <TableHead className="pl-0">Assessment</TableHead>
-                        <TableHead>Attempts</TableHead>
-                        <TableHead>Average</TableHead>
-                        <TableHead>Best</TableHead>
-                        <TableHead>Last</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {course.assessments.map((assessment) => (
-                        <TableRow key={assessment.assessmentId}>
-                          <TableCell className="pl-0">{assessment.title}</TableCell>
-                          <TableCell>{assessment.attempts}</TableCell>
-                          <TableCell>{formatPct(assessment.average)}</TableCell>
-                          <TableCell>{formatPct(assessment.best)}</TableCell>
-                          <TableCell>
-                            {formatDate(assessment.lastAttemptAt)}
-                            {assessment.lastPercentage !== null && (
-                              <span className="text-xs text-muted-foreground">
-                                {" "}
-                                · {assessment.lastPercentage}%
-                              </span>
-                            )}
-                          </TableCell>
+                  <div
+                    className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Course assessments table"
+                  >
+                    <Table className="min-w-[480px]">
+                      <TableHeader>
+                        <TableRow className="bg-surface-2/60 hover:bg-surface-2/60 dark:bg-transparent dark:hover:bg-transparent">
+                          <TableHead className="pl-0">Assessment</TableHead>
+                          <TableHead>Attempts</TableHead>
+                          <TableHead>Average</TableHead>
+                          <TableHead>Best</TableHead>
+                          <TableHead>Last</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {course.assessments.map((assessment) => (
+                          <TableRow key={assessment.assessmentId}>
+                            <TableCell className="pl-0">{assessment.title}</TableCell>
+                            <TableCell>{assessment.attempts}</TableCell>
+                            <TableCell>{formatPct(assessment.average)}</TableCell>
+                            <TableCell>{formatPct(assessment.best)}</TableCell>
+                            <TableCell>
+                              {formatDate(assessment.lastAttemptAt)}
+                              {assessment.lastPercentage !== null && (
+                                <span className="text-xs text-muted-foreground">
+                                  {" "}
+                                  · {assessment.lastPercentage}%
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </div>
             ))}
