@@ -363,7 +363,9 @@ export function gradeQuestionFraction(
     }
     case "odd-one-out": {
       const [choice, justification] = decodeCompoundAnswer(given);
-      const picked = (choice ?? "").trim().toLowerCase() === question.answer.trim().toLowerCase();
+      const picked =
+        (choice ?? "").trim() !== "" &&
+        (choice ?? "").trim().toLowerCase() === question.answer.trim().toLowerCase();
       if (!picked) return 0;
       // Choice is auto-graded; justification earns its share when present and
       // on-topic (token overlap with the model justification), else self-mark.

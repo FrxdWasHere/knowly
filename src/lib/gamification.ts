@@ -4,11 +4,18 @@ import type { SrsGrade } from "./srs";
 export const XP_PER_ANSWER = 2;
 export const XP_PER_CORRECT = 8;
 
-/** Level curve: level n requires 100 * n^1.35 cumulative-ish XP. */
+/**
+ * Level curve: level n requires 100 * n^1.35 cumulative-ish XP.
+ * Imported XP is untrusted: negative/non-finite reads as 0, and the
+ * effective XP is capped far beyond any real total — the loop below
+ * iterates once per level, so an absurd finite value (1e30 from a
+ * hand-edited backup) otherwise hangs the tab effectively forever.
+ */
+const MAX_LEVEL_XP = 1_000_000_000_000;
 export function levelFromXp(xp: number) {
   let level = 1;
   let required = 100;
-  let remaining = xp;
+  let remaining = Number.isFinite(xp) ? Math.min(MAX_LEVEL_XP, Math.max(0, xp)) : 0;
   while (remaining >= required) {
     remaining -= required;
     level += 1;

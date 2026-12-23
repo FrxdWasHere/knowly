@@ -595,38 +595,42 @@ function normalizeProgress(input: unknown): Progress {
   const rawDays = asRecord<unknown>(safe.studyDays);
   const days: Record<string, number> = {};
   for (const [key, value] of Object.entries(rawDays)) {
-    if (!key.startsWith("__")) days[key] = coerceProgressNumber(value, 0);
+    if (!key.startsWith("__")) days[key] = Math.max(0, coerceProgressNumber(value, 0));
   }
   const rawStats = asRecord<unknown>(safe.conceptStats);
   const conceptStats: Record<string, { correct: number; total: number }> = {};
   for (const [key, value] of Object.entries(rawStats)) {
     if (!value || typeof value !== "object" || Array.isArray(value)) continue;
     const entry = value as Record<string, unknown>;
+    const total = Math.max(0, coerceProgressNumber(entry.total, 0));
     conceptStats[key] = {
-      correct: coerceProgressNumber(entry.correct, 0),
-      total: coerceProgressNumber(entry.total, 0),
+      correct: Math.min(total, Math.max(0, coerceProgressNumber(entry.correct, 0))),
+      total,
     };
   }
   return {
     ...DEFAULT_PROGRESS,
-    xp: coerceProgressNumber(safe.xp, d.xp),
-    lifetimeXp: coerceProgressNumber(safe.lifetimeXp, d.lifetimeXp),
-    totalAnswered: coerceProgressNumber(safe.totalAnswered, d.totalAnswered),
-    totalCorrect: coerceProgressNumber(safe.totalCorrect, d.totalCorrect),
-    totalIncorrect: coerceProgressNumber(safe.totalIncorrect, d.totalIncorrect),
-    totalSkipped: coerceProgressNumber(safe.totalSkipped, d.totalSkipped),
-    studyTimeMs: coerceProgressNumber(safe.studyTimeMs, d.studyTimeMs),
-    streak: coerceProgressNumber(safe.streak, d.streak),
-    longestStreak: coerceProgressNumber(safe.longestStreak, d.longestStreak),
+    xp: Math.max(0, coerceProgressNumber(safe.xp, d.xp)),
+    lifetimeXp: Math.max(0, coerceProgressNumber(safe.lifetimeXp, d.lifetimeXp)),
+    totalAnswered: Math.max(0, coerceProgressNumber(safe.totalAnswered, d.totalAnswered)),
+    totalCorrect: Math.max(0, coerceProgressNumber(safe.totalCorrect, d.totalCorrect)),
+    totalIncorrect: Math.max(0, coerceProgressNumber(safe.totalIncorrect, d.totalIncorrect)),
+    totalSkipped: Math.max(0, coerceProgressNumber(safe.totalSkipped, d.totalSkipped)),
+    studyTimeMs: Math.max(0, coerceProgressNumber(safe.studyTimeMs, d.studyTimeMs)),
+    streak: Math.max(0, coerceProgressNumber(safe.streak, d.streak)),
+    longestStreak: Math.max(0, coerceProgressNumber(safe.longestStreak, d.longestStreak)),
     lastStudyDay: typeof safe.lastStudyDay === "string" ? safe.lastStudyDay : null,
     studyDays: days,
     nightOwl: Boolean(safe.nightOwl) || Boolean(rawDays["__nightowl"]),
     earlyBird: Boolean(safe.earlyBird) || Boolean(rawDays["__earlybird"]),
-    unlockedAchievements: asArray<string>(safe.unlockedAchievements),
-    perfectQuizzes: coerceProgressNumber(safe.perfectQuizzes, d.perfectQuizzes),
-    quizzesCompleted: coerceProgressNumber(safe.quizzesCompleted, d.quizzesCompleted),
-    bestAccuracy: coerceProgressNumber(safe.bestAccuracy, d.bestAccuracy),
-    bestCombo: coerceProgressNumber(safe.bestCombo, d.bestCombo),
+    unlockedAchievements: asStringArray(safe.unlockedAchievements),
+    perfectQuizzes: Math.max(0, coerceProgressNumber(safe.perfectQuizzes, d.perfectQuizzes)),
+    quizzesCompleted: Math.max(0, coerceProgressNumber(safe.quizzesCompleted, d.quizzesCompleted)),
+    bestAccuracy: Math.min(
+      100,
+      Math.max(0, coerceProgressNumber(safe.bestAccuracy, d.bestAccuracy)),
+    ),
+    bestCombo: Math.max(0, coerceProgressNumber(safe.bestCombo, d.bestCombo)),
     conceptStats,
   };
 }
@@ -712,22 +716,51 @@ function pruneDeckReferences(deck: Deck): Deck {
       )
       .map((q) => q.id),
   );
-  const keepIds = (list: unknown) =>
-    asArray(list).filter((id): id is string => typeof id === "string" && ids.has(id));
-  const keepKeys = <T,>(record: unknown) => {
-    const kept: Record<string, T> = {};
-    for (const [key, value] of Object.entries(asRecord<T>(record))) {
-      if (ids.has(key)) kept[key] = value;
-    }
-    return kept;
-  };
+  // Dedupe as well as prune: a duplicated mastered id inflates percent
+  // mastered past 100% exactly like a stale one does.
+  const keepIds = (list: unknown) => [
+    ...new Set(asArray(list).filter((id): id is string => typeof id === "string" && ids.has(id))),
+  ];
+  // SRS cards and notes are repaired field by field, not trusted: a
+  // NaN/string `due` made a card never due again, a non-string note
+  // crashed the bookmarks page on `.trim()`, and a string `ease`
+  // poisoned every later schedule computation.
+  const srs: Record<string, SrsCard> = {};
+  for (const [key, value] of Object.entries(asRecord<unknown>(deck.srs))) {
+    if (!ids.has(key) || !value || typeof value !== "object" || Array.isArray(value)) continue;
+    const card = value as Partial<SrsCard>;
+    const nonNegativeInt = (field: unknown) =>
+      typeof field === "number" && Number.isFinite(field) ? Math.max(0, Math.floor(field)) : 0;
+    srs[key] = {
+      ease:
+        typeof card.ease === "number" && Number.isFinite(card.ease)
+          ? Math.min(3, Math.max(1.3, card.ease))
+          : 2.5,
+      interval:
+        typeof card.interval === "number" && Number.isFinite(card.interval)
+          ? Math.max(0, card.interval)
+          : 0,
+      due: typeof card.due === "number" && Number.isFinite(card.due) ? card.due : 0,
+      reps: nonNegativeInt(card.reps),
+      lapses: nonNegativeInt(card.lapses),
+      lastReviewed:
+        typeof card.lastReviewed === "number" && Number.isFinite(card.lastReviewed)
+          ? Math.max(0, card.lastReviewed)
+          : 0,
+      streak: nonNegativeInt(card.streak),
+    };
+  }
+  const notes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(asRecord<unknown>(deck.notes))) {
+    if (ids.has(key) && typeof value === "string") notes[key] = value;
+  }
   return {
     ...deck,
     masteredIds: keepIds(deck.masteredIds),
     bookmarks: keepIds(deck.bookmarks),
     suspended: keepIds(deck.suspended),
-    srs: keepKeys(deck.srs),
-    notes: keepKeys<string>(deck.notes),
+    srs,
+    notes,
   };
 }
 
@@ -741,8 +774,15 @@ function normalizeDeck(raw: unknown): Deck | null {
       title: typeof deck.title === "string" ? deck.title : "Untitled deck",
       subject: typeof deck.subject === "string" ? deck.subject : "",
       color: oceanDeckColor(typeof deck.color === "string" ? deck.color : ""),
-      tags: asArray(deck.tags),
-      createdAt: typeof deck.createdAt === "number" ? deck.createdAt : Date.now(),
+      tags: asStringArray(deck.tags),
+      labelIds: deck.labelIds === undefined ? undefined : asStringArray(deck.labelIds),
+      linkedModuleIds:
+        deck.linkedModuleIds === undefined ? undefined : asStringArray(deck.linkedModuleIds),
+      createdAt: asFiniteNumber(deck.createdAt, Date.now()),
+      lastStudiedAt:
+        typeof deck.lastStudiedAt === "number" && Number.isFinite(deck.lastStudiedAt)
+          ? deck.lastStudiedAt
+          : undefined,
       favorite: Boolean(deck.favorite),
       // One malformed question must not crash the deck page: repair or
       // drop each question the same way the deck itself is repaired
@@ -782,6 +822,12 @@ function normalizeQuestion(raw: unknown): Question | null {
       typeof value === "string" ? value : undefined;
     const optionalFinite = (value: unknown): number | undefined =>
       typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    // Points must be positive (the import schema requires it; persisted
+    // repair must agree): negative points invert totals and fractions.
+    const optionalPositive = (value: unknown): number | undefined => {
+      const n = optionalFinite(value);
+      return n !== undefined && n > 0 ? n : undefined;
+    };
     const isRecord = (value: unknown): value is Record<string, unknown> =>
       Boolean(value) && typeof value === "object" && !Array.isArray(value);
     // Structured exam-grade payloads are validated field by field, not
@@ -822,7 +868,11 @@ function normalizeQuestion(raw: unknown): Question | null {
       isRecord(q.numeric) && optionalFinite(q.numeric.value) !== undefined
         ? {
             value: q.numeric.value as number,
-            tolerance: optionalFinite(q.numeric.tolerance),
+            // A negative tolerance makes even the exact answer wrong.
+            tolerance: (() => {
+              const t = optionalFinite(q.numeric.tolerance);
+              return t !== undefined && t >= 0 ? t : undefined;
+            })(),
             unit: optionalString(q.numeric.unit),
           }
         : undefined;
@@ -831,7 +881,7 @@ function normalizeQuestion(raw: unknown): Question | null {
           (entry): entry is { criterion: string; points: number } =>
             isRecord(entry) &&
             typeof entry.criterion === "string" &&
-            optionalFinite(entry.points) !== undefined,
+            optionalPositive(entry.points) !== undefined,
         )
       : undefined;
     const parts = Array.isArray(q.parts)
@@ -850,7 +900,7 @@ function normalizeQuestion(raw: unknown): Question | null {
               question: entry.question as string,
               answer: entry.answer as string,
               options: optionalStringArray(entry.options),
-              points: optionalFinite(entry.points),
+              points: optionalPositive(entry.points),
             };
           })
       : undefined;
@@ -870,7 +920,7 @@ function normalizeQuestion(raw: unknown): Question | null {
           (entry): entry is { step: string; points: number } =>
             isRecord(entry) &&
             typeof entry.step === "string" &&
-            optionalFinite(entry.points) !== undefined,
+            optionalPositive(entry.points) !== undefined,
         )
       : undefined;
     const tier2 =
@@ -935,7 +985,7 @@ function normalizeQuestion(raw: unknown): Question | null {
       numeric,
       rubric: rubric && rubric.length > 0 ? rubric : undefined,
       parts: parts && parts.length > 0 ? parts : undefined,
-      points: optionalFinite(q.points),
+      points: optionalPositive(q.points),
       assertion: optionalString(q.assertion),
       reason: optionalString(q.reason),
       diagram: optionalString(q.diagram),

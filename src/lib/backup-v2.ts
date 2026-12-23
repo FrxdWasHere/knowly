@@ -205,6 +205,11 @@ export function parseBackupBundle(text: string): ParseBackupResult {
       error: `That backup was made by a newer Knowly (v${version}) — update the app before restoring it.`,
     };
   }
+  if (version !== BACKUP_BUNDLE_VERSION) {
+    // A knowly-backup envelope at any other version (1, 1.5, 0, …) is
+    // not a shape this build wrote or can preview honestly.
+    return { ok: false, error: "That backup file's version isn't supported — it may be damaged." };
+  }
   if (!isRecord(parsed.state) || !Array.isArray(parsed.state.decks)) {
     return { ok: false, error: "That backup file is missing its library — it may be damaged." };
   }
@@ -225,21 +230,35 @@ export function parseBackupBundle(text: string): ParseBackupResult {
       error: "That backup file is missing its restore points — it may be damaged.",
     };
   }
+  if (
+    (parsed.avatar !== null && parsed.avatar !== undefined && typeof parsed.avatar !== "string") ||
+    (parsed.wallpaper !== null &&
+      parsed.wallpaper !== undefined &&
+      typeof parsed.wallpaper !== "string")
+  ) {
+    return { ok: false, error: "That backup file is damaged — its images aren't readable." };
+  }
   const bundle = parsed as unknown as BackupBundle;
+  bundle.avatar = typeof parsed.avatar === "string" ? parsed.avatar : null;
+  bundle.wallpaper = typeof parsed.wallpaper === "string" ? parsed.wallpaper : null;
   const manifest = isRecord(parsed.manifest) ? (parsed.manifest as Partial<BackupManifest>) : {};
-  const counts = isRecord(manifest.counts)
-    ? (manifest.counts as BackupPreview["counts"])
-    : {
-        decks: bundle.state.decks.length,
-        cards: countCards(bundle.state),
-        courses: bundle.state.courses.length,
-        modules: bundle.state.modules.length,
-        sessions: bundle.state.history.length,
-        notebooks: bundle.notes.notebooks.length,
-        notebookPages: bundle.notes.pages.length,
-        restorePoints: bundle.localContent.restorePoints.length,
-        modulePrintPages: Object.keys(bundle.localContent.modulePrintPages).length,
-      };
+  // The preview is the consent surface for replacing the whole library,
+  // so its counts are recomputed from the bundle itself — never trusted
+  // from the manifest, which a crafted file can set to all zeroes while
+  // carrying a full library. Missing optional collections count as 0
+  // instead of throwing out of the parser.
+  const lengthOf = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+  const counts = {
+    decks: bundle.state.decks.length,
+    cards: countCards(bundle.state),
+    courses: lengthOf(bundle.state.courses),
+    modules: lengthOf(bundle.state.modules),
+    sessions: lengthOf(bundle.state.history),
+    notebooks: bundle.notes.notebooks.length,
+    notebookPages: bundle.notes.pages.length,
+    restorePoints: bundle.localContent.restorePoints.length,
+    modulePrintPages: Object.keys(bundle.localContent.modulePrintPages).length,
+  };
   return {
     ok: true,
     bundle,
@@ -249,10 +268,7 @@ export function parseBackupBundle(text: string): ParseBackupResult {
       createdAt: typeof manifest.createdAt === "string" ? manifest.createdAt : "",
       owner: typeof manifest.owner === "string" ? manifest.owner : "",
       counts,
-      byteSize:
-        typeof manifest.byteSize === "number"
-          ? manifest.byteSize
-          : new TextEncoder().encode(text).length,
+      byteSize: new TextEncoder().encode(text).length,
       tooNew: false,
     },
   };
