@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Play } from "lucide-react";
 import { SrsRing } from "@/components/srs/srs-ring";
-import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { Button } from "@/components/ui/button";
 import { buildDailyReviewQueue, deckSrs, forecast, formatDue, STAGE_META } from "@/lib/srs";
 import { cn } from "@/lib/utils";
@@ -11,9 +10,11 @@ import type { Deck } from "@/lib/types";
 export function SrsDashboardWidget({
   decks,
   dailyNewCardCap,
+  compact = false,
 }: {
   decks: Deck[];
   dailyNewCardCap?: number;
+  compact?: boolean;
 }) {
   const now = Date.now();
   // Feature 121 — the widget shows today's actual session (overdue reviews
@@ -62,7 +63,12 @@ export function SrsDashboardWidget({
 
   return (
     <div className="space-y-4">
-      <div className="grid items-center gap-4 xl:grid-cols-[minmax(260px,0.8fr)_minmax(420px,1.2fr)]">
+      <div
+        className={cn(
+          "grid items-center gap-4",
+          !compact && "xl:grid-cols-[minmax(260px,0.8fr)_minmax(420px,1.2fr)]",
+        )}
+      >
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
           <SrsRing
             value={due.length ? Math.min(100, (due.length / Math.max(1, totals.total)) * 100) : 100}
@@ -140,7 +146,7 @@ export function SrsDashboardWidget({
         </div>
       </div>
 
-      {(stages.length > 0 || perDeck.length > 0) && (
+      {!compact && (stages.length > 0 || perDeck.length > 0) && (
         <div
           className={cn(
             "grid gap-4 border-t border-border pt-4",
@@ -208,9 +214,6 @@ export function SrsDashboardWidget({
           )}
         </div>
       )}
-
-      {/* Feature 128 — exam-readiness forecast */}
-      <ExamReadinessPanel decks={decks} />
     </div>
   );
 }

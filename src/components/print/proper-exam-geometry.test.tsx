@@ -54,14 +54,32 @@ describe("proper exam print geometry", () => {
     expect(html).toContain("sm:px-10");
   });
 
+  it("supports the compact academic layout for printable exams", () => {
+    const html = renderToStaticMarkup(
+      <ExamPaper exam={exam} answers={{}} mode="paper" layout="academic" columns={2} />,
+    );
+    expect(html).toContain('data-paper-layout="academic"');
+    expect(html).toContain('data-columns="2"');
+    expect(html).toContain("exam-sheet-academic");
+    expect(html).toContain("Georgia, Cambria");
+    expect(html).toContain("Knowly · Learning Paper");
+    expect(html).toContain("[1]");
+  });
+
   it("studio injects @page size with margin 0; sheet padding is the margin", () => {
     const studio = readFileSync(new URL("./proper-exam-studio.tsx", import.meta.url), "utf8");
     expect(studio).toContain("@page { size: ${dims.width}px ${dims.height}px; margin: 0; }");
+    expect(studio).toContain('layout="academic"');
+    expect(studio).toContain("spacing: 75");
+    expect(studio).toContain("scalePt={10}");
+    expect(studio).toContain("knowly.exam-print-columns.${exam.id}");
     expect(studio).not.toContain("margin: ${base.margins.top}mm");
     expect(studio).toContain("proper-exam-sheet");
     expect(studio).not.toContain("print:!p-0");
     const css = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
     expect(css).toContain(".proper-exam-sheet");
+    expect(css).toContain(".exam-academic-masthead");
+    expect(css).toContain("column-count: 2;");
     expect(css).toContain("box-decoration-break: clone");
   });
 });

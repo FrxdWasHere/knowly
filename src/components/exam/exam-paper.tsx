@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import type { Exam, ExamAttemptItem } from "@/lib/exams";
 import { examTotalPoints } from "@/lib/exams";
 import { documentThemeStyle } from "@/lib/document-themes";
@@ -35,6 +35,8 @@ export function ExamPaper({
   showAnswerKey = false,
   studentName,
   seed,
+  layout = "standard",
+  columns = 1,
 }: {
   exam: Exam;
   answers: Record<string, string>;
@@ -47,12 +49,19 @@ export function ExamPaper({
   showAnswerKey?: boolean;
   studentName?: string;
   seed?: string;
+  layout?: "standard" | "academic";
+  columns?: 1 | 2;
 }) {
   const theme = exam.theme ?? "classic";
-  const style = useMemo(
-    () => documentThemeStyle(theme, mode === "paper" ? "paper" : "screen"),
-    [theme, mode],
-  );
+  const style = useMemo(() => {
+    const documentStyle = documentThemeStyle(theme, mode === "paper" ? "paper" : "screen");
+    if (layout !== "academic") return documentStyle;
+    return {
+      ...documentStyle,
+      "--document-body-font": 'Georgia, Cambria, "Times New Roman", serif',
+      "--document-heading-font": 'Georgia, Cambria, "Times New Roman", serif',
+    } as CSSProperties;
+  }, [theme, mode, layout]);
   const total = examTotalPoints(exam);
   const itemById = new Map((items ?? []).map((i) => [i.questionId, i]));
   let number = 0;
@@ -65,37 +74,53 @@ export function ExamPaper({
         // margins); the article adds no padding of its own, on screen
         // or in print, so preview content width == print content width.
         mode === "paper" && "bg-white text-black px-0 py-0 sm:px-0 print:max-w-none print:p-0",
+        layout === "academic" && "exam-sheet-academic",
       )}
       style={{ ...style, fontFamily: "var(--document-body-font)" }}
       data-exam-theme={theme}
+      data-paper-layout={layout}
+      data-columns={columns}
       aria-label={`${exam.title} exam paper`}
     >
-      {/* div, not header: global print CSS hides <header> (app chrome).
-          Masthead wears the doc theme: flat accent subject block, display
-          title, 3px ink rule on classic (Paper & Ink neo-brutalism). */}
+      {/* div, not header: global print CSS hides <header> (app chrome). */}
       <div
-        className="pb-5 text-center"
+        className={cn("pb-5 text-center", layout === "academic" && "text-left")}
         style={{ borderBottom: "var(--document-rule-width, 2px) solid var(--document-ink)" }}
       >
-        <p>
-          <span
-            className="inline-block px-3 py-1 text-xs font-semibold"
-            style={{
-              background: "var(--document-accent-block, var(--document-accent))",
-              color: "var(--document-accent-block-ink, var(--document-page))",
-              fontFamily: "var(--document-mono-font)",
-            }}
-          >
-            {exam.subject}
-          </span>
-        </p>
+        {layout === "academic" ? (
+          <div className="exam-academic-masthead flex items-center justify-between gap-3 border-b pb-2 text-[0.68em] font-semibold uppercase tracking-[0.16em]">
+            <span>Knowly · Learning Paper</span>
+            <span>{exam.subject || "Exam paper"}</span>
+          </div>
+        ) : (
+          <p>
+            <span
+              className="inline-block px-3 py-1 text-xs font-semibold"
+              style={{
+                background: "var(--document-accent-block, var(--document-accent))",
+                color: "var(--document-accent-block-ink, var(--document-page))",
+                fontFamily: "var(--document-mono-font)",
+              }}
+            >
+              {exam.subject}
+            </span>
+          </p>
+        )}
         <h1
-          className="mt-3 text-3xl font-bold leading-tight"
+          className={cn(
+            "mt-3 text-3xl font-bold leading-tight",
+            layout === "academic" && "mt-2 text-2xl font-semibold",
+          )}
           style={{ fontFamily: "var(--document-heading-font)" }}
         >
           {exam.title}
         </h1>
-        <div className="mt-4 grid gap-2 text-left text-sm sm:grid-cols-3">
+        <div
+          className={cn(
+            "mt-4 grid gap-2 text-left text-sm sm:grid-cols-3",
+            layout === "academic" && "mt-2 gap-x-4 gap-y-1 text-xs",
+          )}
+        >
           <p>
             Name:{" "}
             <span className="inline-block min-w-32 border-b border-current/50">
@@ -116,8 +141,12 @@ export function ExamPaper({
           </p>
         </div>
         <p
-          className="mt-3 text-sm"
-          style={{ fontFamily: "var(--document-mono-font)", fontVariantNumeric: "tabular-nums" }}
+          className={cn("mt-3 text-sm", layout === "academic" && "mt-2 text-xs")}
+          style={{
+            fontFamily:
+              layout === "academic" ? "var(--document-heading-font)" : "var(--document-mono-font)",
+            fontVariantNumeric: "tabular-nums",
+          }}
         >
           {exam.timeLimitMinutes ? `Time allowed: ${exam.timeLimitMinutes} minutes · ` : ""}
           {formatMarks(total)} marks
@@ -127,27 +156,53 @@ export function ExamPaper({
       {exam.instructions && (
         <section
           aria-label="Instructions"
-          className="mt-6 p-4 text-[15px] leading-7"
+          className={cn(
+            "mt-6 p-4 text-[15px] leading-7",
+            layout === "academic" && "mt-3 p-3 text-[13px] leading-5",
+          )}
           style={{
-            border: "var(--document-rule-width, 2px) solid var(--document-ink)",
-            background: "var(--document-surface)",
-            boxShadow: "var(--document-shadow, none)",
+            border:
+              layout === "academic"
+                ? "0"
+                : "var(--document-rule-width, 2px) solid var(--document-ink)",
+            borderLeft: layout === "academic" ? "2px solid var(--document-accent)" : undefined,
+            background: layout === "academic" ? "transparent" : "var(--document-surface)",
+            boxShadow: layout === "academic" ? "none" : "var(--document-shadow, none)",
           }}
         >
-          <h2 className="font-bold" style={{ fontFamily: "var(--document-heading-font)" }}>
+          <h2
+            className={cn("font-bold", layout === "academic" && "text-[0.95em]")}
+            style={{ fontFamily: "var(--document-heading-font)" }}
+          >
             Instructions
           </h2>
-          <p className="mt-1 whitespace-pre-line">{exam.instructions}</p>
+          <p className={cn("mt-1 whitespace-pre-line", layout === "academic" && "italic")}>
+            {exam.instructions}
+          </p>
         </section>
       )}
 
       {exam.sections.map((section) => (
-        <section key={section.id} aria-label={section.title} className="mt-8">
+        <section
+          key={section.id}
+          aria-label={section.title}
+          className={cn("mt-8", layout === "academic" && "mt-5")}
+        >
           <h2
-            className="flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold"
+            className={cn(
+              "flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold",
+              layout === "academic" &&
+                "border-b border-current/70 px-0 py-1 text-sm font-semibold uppercase tracking-wide",
+            )}
             style={{
-              background: "var(--document-block, var(--document-ink))",
-              color: "var(--document-block-ink, var(--document-page))",
+              background:
+                layout === "academic"
+                  ? "transparent"
+                  : "var(--document-block, var(--document-ink))",
+              color:
+                layout === "academic"
+                  ? "var(--document-ink)"
+                  : "var(--document-block-ink, var(--document-page))",
               fontFamily: "var(--document-heading-font)",
             }}
           >
@@ -155,7 +210,10 @@ export function ExamPaper({
             <span
               className="shrink-0 text-xs font-semibold"
               style={{
-                fontFamily: "var(--document-mono-font)",
+                fontFamily:
+                  layout === "academic"
+                    ? "var(--document-heading-font)"
+                    : "var(--document-mono-font)",
                 fontVariantNumeric: "tabular-nums",
               }}
             >
@@ -163,21 +221,34 @@ export function ExamPaper({
             </span>
           </h2>
           {section.instructions && (
-            <p className="mt-2 text-[15px] italic leading-7 opacity-90">{section.instructions}</p>
+            <p
+              className={cn(
+                "mt-2 text-[15px] italic leading-7 opacity-90",
+                layout === "academic" && "mt-1 text-[13px] leading-5",
+              )}
+            >
+              {section.instructions}
+            </p>
           )}
           {section.stimulus && (
             <div
-              className="mt-3 p-3 text-[15px] leading-7"
+              className={cn(
+                "mt-3 p-3 text-[15px] leading-7",
+                layout === "academic" && "mt-2 p-2 text-[13px] leading-5",
+              )}
               style={{
-                border: "2px solid var(--document-ink)",
-                background: "var(--document-surface)",
-                boxShadow: "var(--document-shadow, none)",
+                border:
+                  layout === "academic"
+                    ? "1px solid var(--document-muted)"
+                    : "2px solid var(--document-ink)",
+                background: layout === "academic" ? "transparent" : "var(--document-surface)",
+                boxShadow: layout === "academic" ? "none" : "var(--document-shadow, none)",
               }}
             >
               <MathText text={section.stimulus} />
             </div>
           )}
-          <ol className="mt-4 space-y-7">
+          <ol className={cn("mt-4 space-y-7", layout === "academic" && "mt-3 space-y-4")}>
             {section.questions.map((q) => {
               number += 1;
               const item = itemById.get(q.id);
@@ -197,15 +268,36 @@ export function ExamPaper({
                   }
                 >
                   <div className="flex items-start justify-between gap-4">
-                    <p className="flex items-start gap-3 text-[15px] font-medium leading-7">
+                    <p
+                      className={cn(
+                        "flex items-start gap-3 text-[15px] font-medium leading-7",
+                        layout === "academic" && "gap-2 text-[13px] leading-5",
+                      )}
+                    >
                       <span
                         aria-hidden
-                        className="mt-0.5 grid h-7 min-w-7 shrink-0 place-items-center px-1 text-sm font-bold"
+                        className={cn(
+                          "mt-0.5 grid h-7 min-w-7 shrink-0 place-items-center px-1 text-sm font-bold",
+                          layout === "academic" &&
+                            "h-6 min-w-6 rounded-full border border-current px-0 text-xs font-semibold",
+                        )}
                         style={{
-                          background: "var(--document-accent-block, var(--document-accent))",
-                          color: "var(--document-accent-block-ink, var(--document-page))",
-                          border: "2px solid var(--document-ink)",
-                          fontFamily: "var(--document-mono-font)",
+                          background:
+                            layout === "academic"
+                              ? "transparent"
+                              : "var(--document-accent-block, var(--document-accent))",
+                          color:
+                            layout === "academic"
+                              ? "var(--document-ink)"
+                              : "var(--document-accent-block-ink, var(--document-page))",
+                          border:
+                            layout === "academic"
+                              ? "1px solid var(--document-ink)"
+                              : "2px solid var(--document-ink)",
+                          fontFamily:
+                            layout === "academic"
+                              ? "var(--document-heading-font)"
+                              : "var(--document-mono-font)",
                           fontVariantNumeric: "tabular-nums",
                         }}
                       >
@@ -219,16 +311,22 @@ export function ExamPaper({
                     <span
                       className="shrink-0 px-2 py-0.5 text-xs font-semibold"
                       style={{
-                        border: "2px solid var(--document-ink)",
-                        background: "var(--document-surface)",
-                        fontFamily: "var(--document-mono-font)",
+                        border: layout === "academic" ? "none" : "2px solid var(--document-ink)",
+                        background:
+                          layout === "academic" ? "transparent" : "var(--document-surface)",
+                        fontFamily:
+                          layout === "academic"
+                            ? "var(--document-heading-font)"
+                            : "var(--document-mono-font)",
                         fontVariantNumeric: "tabular-nums",
                       }}
                     >
-                      {points} {points === 1 ? "mark" : "marks"}
+                      {layout === "academic"
+                        ? `[${points}]`
+                        : `${points} ${points === 1 ? "mark" : "marks"}`}
                     </span>
                   </div>
-                  <div className="mt-2 pl-10">
+                  <div className={cn("mt-2 pl-10", layout === "academic" && "mt-1 pl-8")}>
                     {mode === "paper" ? (
                       // Paper always prints the answer space (finding 2):
                       // with the key on, the key is appended after the
@@ -306,10 +404,17 @@ export function ExamPaper({
       ))}
 
       <footer
-        className="mt-10 pt-3 text-center text-sm font-semibold"
+        className={cn(
+          "mt-10 pt-3 text-center text-sm font-semibold",
+          layout === "academic" && "mt-6 pt-2 text-xs font-normal",
+        )}
         style={{
-          borderTop: "var(--document-rule-width, 2px) solid var(--document-ink)",
-          fontFamily: "var(--document-mono-font)",
+          borderTop:
+            layout === "academic"
+              ? "1px solid var(--document-muted)"
+              : "var(--document-rule-width, 2px) solid var(--document-ink)",
+          fontFamily:
+            layout === "academic" ? "var(--document-heading-font)" : "var(--document-mono-font)",
           fontVariantNumeric: "tabular-nums",
         }}
       >
@@ -317,18 +422,33 @@ export function ExamPaper({
       </footer>
 
       {showAnswerKey && (
-        <section aria-label="Answer key" className="exam-answer-key mt-10 break-before-page">
+        <section
+          aria-label="Answer key"
+          className={cn("exam-answer-key mt-10 break-before-page", layout === "academic" && "mt-4")}
+        >
           <h2
-            className="px-3 py-2 text-lg font-bold"
+            className={cn(
+              "px-3 py-2 text-lg font-bold",
+              layout === "academic" &&
+                "border-b border-current/70 px-0 py-1 text-sm font-semibold uppercase tracking-wide",
+            )}
             style={{
-              background: "var(--document-accent-2, var(--document-accent))",
-              color: "var(--document-page)",
+              background:
+                layout === "academic"
+                  ? "transparent"
+                  : "var(--document-accent-2, var(--document-accent))",
+              color: layout === "academic" ? "var(--document-ink)" : "var(--document-page)",
               fontFamily: "var(--document-heading-font)",
             }}
           >
             Answer key
           </h2>
-          <ol className="mt-3 space-y-2 text-[15px] leading-7">
+          <ol
+            className={cn(
+              "mt-3 space-y-2 text-[15px] leading-7",
+              layout === "academic" && "mt-2 space-y-1 text-[13px] leading-5",
+            )}
+          >
             {exam.sections
               .flatMap((s) => s.questions)
               .map((q, i) => (

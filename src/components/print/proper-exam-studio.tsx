@@ -1,19 +1,28 @@
 import { Printer, Shuffle } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ExamPaper } from "@/components/exam/exam-paper";
 import { PrintBasePanel, usePrintBaseSync } from "@/components/print/print-base-panel";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { examStats, type Exam } from "@/lib/exams";
 import { defaultPrintBaseSettings, loadPrintBase, type PrintBaseSettings } from "@/lib/print-base";
-import { fontPxToPt, getPaperDims, printMarginsToPx } from "@/lib/print-options";
+import { getPaperDims, printMarginsToPx } from "@/lib/print-options";
 import { useKnowly } from "@/store/knowly";
 
 /**
  * Exam Print studio for Proper Exams. Parity base layer first (theme,
  * palette, print style, paper, orientation, margins, font size,
  * density, answer key — shared with every other print subdivision),
- * then exam-unique options: answer shuffle seed. Light paper always;
- * the answer key prints after the paper, never mixed into it.
+ * then exam-unique options: answer shuffle seed and question columns.
+ * Light paper always; the answer key prints after the paper, never mixed
+ * into it.
  */
 export function ProperExamPrintStudio({
   exam,
@@ -23,15 +32,19 @@ export function ProperExamPrintStudio({
   sidebarTop?: ReactNode;
 }) {
   const { updateExam } = useKnowly();
-  const [base, setBase] = useState<PrintBaseSettings>(() => ({
-    ...defaultPrintBaseSettings,
-    ...(loadPrintBase() ?? {}),
-    // The exam's own theme wins over the shared base on open; picking
-    // a theme in the panel updates both. Answer key defaults OFF
-    // unless explicitly enabled in the base layer.
-    theme: exam.theme ?? loadPrintBase()?.theme ?? "classic",
-    includeAnswerKey: loadPrintBase()?.includeAnswerKey ?? false,
-  }));
+  const [base, setBase] = useState<PrintBaseSettings>(() => {
+    const savedBase = loadPrintBase();
+    return {
+      ...defaultPrintBaseSettings,
+      spacing: 75,
+      ...(savedBase ?? {}),
+      // The exam's own theme wins over the shared base on open; picking
+      // a theme in the panel updates both. Answer key defaults OFF
+      // unless explicitly enabled in the base layer.
+      theme: exam.theme ?? savedBase?.theme ?? "classic",
+      includeAnswerKey: savedBase?.includeAnswerKey ?? false,
+    };
+  });
   const [seedNonce, setSeedNonce] = useState(() => {
     try {
       return Number(window.localStorage.getItem(`knowly.exam-print-seed.${exam.id}`) ?? 0) || 0;
@@ -39,6 +52,22 @@ export function ProperExamPrintStudio({
       return 0;
     }
   });
+  const [columns, setColumns] = useState<1 | 2>(() => {
+    try {
+      return window.localStorage.getItem(`knowly.exam-print-columns.${exam.id}`) === "2" ? 2 : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const changeColumns = (value: string) => {
+    const next = value === "2" ? 2 : 1;
+    setColumns(next);
+    try {
+      window.localStorage.setItem(`knowly.exam-print-columns.${exam.id}`, String(next));
+    } catch {
+      // Storage unavailable: the selected layout still applies this session.
+    }
+  };
   const patchBase = usePrintBaseSync(
     base,
     setBase,
@@ -73,7 +102,7 @@ export function ProperExamPrintStudio({
         <PrintBasePanel
           value={base}
           onPatch={onPatch}
-          scalePt={fontPxToPt(15)}
+          scalePt={10}
           idPrefix="proper-exam"
           capabilities={{
             spacing: true,
@@ -90,6 +119,21 @@ export function ProperExamPrintStudio({
             paper in every app mode. Answers shuffle on the printed paper; reprints with the same
             seed match the key.
           </p>
+          <div className="mt-4 space-y-2">
+            <Label htmlFor="proper-exam-columns">Question layout</Label>
+            <Select value={String(columns)} onValueChange={changeColumns}>
+              <SelectTrigger id="proper-exam-columns" className="min-h-11 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1">Single column</SelectItem>
+                <SelectItem value="2">Two columns</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs leading-5 text-muted-foreground">
+              Applies to the questions and answer key.
+            </p>
+          </div>
           <Button
             variant="outline"
             className="mt-4 min-h-11 w-full"
@@ -116,17 +160,22 @@ export function ProperExamPrintStudio({
         <style>{pageCss}</style>
         <div
           className="proper-exam-sheet mx-auto bg-white print:max-w-none"
-          style={{
-            maxWidth: dims.width,
-            padding: `${marginsPx.top}px ${marginsPx.right}px ${marginsPx.bottom}px ${marginsPx.left}px`,
-            fontSize: base.fontSizePt ? `${base.fontSizePt}pt` : undefined,
-            lineHeight: base.spacing / 100 + 0.6,
-          }}
+          style={
+            {
+              maxWidth: dims.width,
+              padding: `${marginsPx.top}px ${marginsPx.right}px ${marginsPx.bottom}px ${marginsPx.left}px`,
+              fontSize: `${base.fontSizePt ?? 10}pt`,
+              lineHeight: 1 + (base.spacing / 100) * 0.3,
+              "--proper-exam-density": base.spacing / 100,
+            } as CSSProperties
+          }
         >
           <ExamPaper
             exam={{ ...exam, theme: base.theme }}
             answers={{}}
             mode="paper"
+            layout="academic"
+            columns={columns}
             showAnswerKey={base.includeAnswerKey}
             seed={`print-${exam.id}-${seedNonce}`}
           />

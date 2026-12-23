@@ -564,7 +564,11 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
               <CheatSheetPrintStudio sheet={pickedSheet} sidebarTop={picker(tab.hint)} />
             )}
             {type === "proper-exam" && pickedExam && (
-              <ProperExamPrintStudio exam={pickedExam} sidebarTop={picker(tab.hint)} />
+              <ProperExamPrintStudio
+                key={pickedExam.id}
+                exam={pickedExam}
+                sidebarTop={picker(tab.hint)}
+              />
             )}
           </Suspense>
         </>

@@ -9,8 +9,10 @@ import {
   normalizeDashboardLayout,
   panelSpanClass,
   resetPanelSpan,
+  resetPanelHeight,
   resolveDashboardLayout,
   setPanelSpan,
+  setPanelHeight,
   spanFromWidth,
   type DashboardLayout,
 } from "./dashboard-layout";
@@ -18,7 +20,7 @@ import {
 describe("normalizeDashboardLayout", () => {
   it("repairs garbage to the empty (default) layout", () => {
     for (const bad of [undefined, null, "nope", 42, [], true]) {
-      expect(normalizeDashboardLayout(bad)).toEqual({ order: [], spans: {} });
+      expect(normalizeDashboardLayout(bad)).toEqual({ order: [], spans: {}, heights: {} });
     }
   });
 
@@ -28,19 +30,40 @@ describe("normalizeDashboardLayout", () => {
         order: ["goal", "not-a-panel", "goal", "decks", 7, null],
         spans: { goal: 6, "not-a-panel": 4 },
       }),
-    ).toEqual({ order: ["goal", "decks"], spans: { goal: 6 } });
+    ).toEqual({ order: ["goal", "decks"], spans: { goal: 6 }, heights: {} });
   });
 
   it("clamps spans to 1–12 and drops non-numeric spans", () => {
     expect(
       normalizeDashboardLayout({ order: [], spans: { goal: 99, level: 0, streak: 2.6, due: "4" } }),
-    ).toEqual({ order: [], spans: { goal: 12, level: 1, streak: 3 } });
+    ).toEqual({ order: [], spans: { goal: 12, level: 1, streak: 3 }, heights: {} });
+  });
+
+  it("clamps manual heights to the supported row range", () => {
+    expect(
+      normalizeDashboardLayout({ order: [], spans: {}, heights: { goal: 99, level: 0 } }).heights,
+    ).toEqual({ goal: 48, level: 5 });
+  });
+
+  it("normalizes independent two-dimensional height overrides", () => {
+    expect(
+      normalizeDashboardLayout({
+        order: [],
+        spans: {},
+        heights: { goal: 99, level: 0, streak: 2.6, due: "4" },
+      }),
+    ).toEqual({
+      order: [],
+      spans: {},
+      heights: { goal: 48, level: 5, streak: 5 },
+    });
   });
 
   it("keeps a partial order partial — resolve fills in the rest", () => {
     expect(normalizeDashboardLayout({ order: ["decks"] })).toEqual({
       order: ["decks"],
       spans: {},
+      heights: {},
     });
   });
 });
@@ -56,24 +79,39 @@ describe("resolveDashboardLayout", () => {
     expect(resolved.manualSpans.size).toBe(0);
   });
 
-  it("packs the default desktop layout into balanced 12-column rows", () => {
-    const rowRanges = [
-      [0, 2],
-      [2, 6],
-      [6, 8],
-      [8, 10],
-      [10, 12],
-      [12, 14],
-      [14, 17],
-      [17, 20],
-    ] as const;
-    for (const [start, end] of rowRanges) {
-      const rowSpan = DEFAULT_DASHBOARD_ORDER.slice(start, end).reduce(
-        (total, id) => total + DEFAULT_PANEL_SPANS[id].xl,
-        0,
-      );
-      expect(rowSpan).toBe(12);
-    }
+  it("uses the Metro tile spans for the opening, KPI, and content bands", () => {
+    expect(DEFAULT_PANEL_SPANS.launcher.xl).toBe(5);
+    expect(DEFAULT_PANEL_SPANS.continue.xl).toBe(7);
+    expect(DEFAULT_PANEL_SPANS.goal.xl).toBe(2);
+    expect(DEFAULT_PANEL_SPANS.level.xl).toBe(2);
+    expect(DEFAULT_PANEL_SPANS.decks.xl).toBe(3);
+    expect(DEFAULT_PANEL_SPANS.continue.xl + DEFAULT_PANEL_SPANS.launcher.xl).toBe(12);
+    expect(
+      DEFAULT_PANEL_SPANS.goal.xl +
+        DEFAULT_PANEL_SPANS.level.xl +
+        DEFAULT_PANEL_SPANS.due.xl +
+        DEFAULT_PANEL_SPANS.streak.xl +
+        DEFAULT_PANEL_SPANS.srs.xl,
+    ).toBe(12);
+    expect(
+      DEFAULT_PANEL_SPANS["exam-readiness"].xl +
+        DEFAULT_PANEL_SPANS.subjects.xl +
+        DEFAULT_PANEL_SPANS.activity.xl +
+        DEFAULT_PANEL_SPANS.weak.xl,
+    ).toBe(12);
+    expect(
+      DEFAULT_PANEL_SPANS.decks.xl +
+        DEFAULT_PANEL_SPANS.courses.xl +
+        DEFAULT_PANEL_SPANS.schedule.xl +
+        DEFAULT_PANEL_SPANS.notebooks.xl,
+    ).toBe(12);
+    expect(
+      DEFAULT_PANEL_SPANS.papers.xl +
+        DEFAULT_PANEL_SPANS.achievements.xl +
+        DEFAULT_PANEL_SPANS.stats.xl +
+        DEFAULT_PANEL_SPANS.league.xl,
+    ).toBe(12);
+    expect(DEFAULT_PANEL_SPANS["social-feed"].xl + DEFAULT_PANEL_SPANS.duels.xl).toBe(12);
   });
 
   it("keeps the saved order and appends unplaced panels in default order", () => {
@@ -96,6 +134,7 @@ describe("resolveDashboardLayout", () => {
     const saved: DashboardLayout = {
       order: ["decks", "goal", "launcher"],
       spans: { decks: 6, goal: 4 },
+      heights: {},
     };
     const reloaded = normalizeDashboardLayout(JSON.parse(JSON.stringify(saved)));
     expect(reloaded).toEqual(saved);
@@ -145,9 +184,15 @@ describe("setPanelSpan / resetPanelSpan", () => {
   });
 
   it("resetPanelSpan returns a panel to auto-fit", () => {
-    const sized = setPanelSpan(DEFAULT_DASHBOARD_LAYOUT, "decks", 4);
+    const sized = setPanelSpan(DEFAULT_DASHBOARD_LAYOUT, "decks", 6);
     expect(resetPanelSpan(sized, "decks")).toEqual(DEFAULT_DASHBOARD_LAYOUT);
     expect(resetPanelSpan(DEFAULT_DASHBOARD_LAYOUT, "decks")).toBe(DEFAULT_DASHBOARD_LAYOUT);
+  });
+
+  it("stores and resets height overrides independently", () => {
+    const sized = setPanelHeight(DEFAULT_DASHBOARD_LAYOUT, "goal", 6);
+    expect(sized.heights?.goal).toBe(6);
+    expect(resetPanelHeight(sized, "goal")).toEqual(DEFAULT_DASHBOARD_LAYOUT);
   });
 
   it("does not mutate the input layout", () => {
@@ -182,11 +227,11 @@ describe("spanFromWidth", () => {
 
 describe("panelSpanClass", () => {
   it("keeps each panel's shipped classes when it has no manual span", () => {
-    expect(panelSpanClass("launcher", 6, false)).toBe("md:col-span-2 xl:col-span-6");
-    expect(panelSpanClass("goal", 3, false)).toBe("xl:col-span-3");
-    expect(panelSpanClass("subjects", 6, false)).toBe("md:col-span-2 xl:col-span-6");
-    expect(panelSpanClass("weak", 6, false)).toBe("md:col-span-2 xl:col-span-6");
-    expect(panelSpanClass("continue", 6, false)).toBe("md:col-span-2 xl:col-span-6");
+    expect(panelSpanClass("launcher", 5, false)).toBe("md:col-span-2 xl:col-span-5");
+    expect(panelSpanClass("goal", 2, false)).toBe("xl:col-span-2");
+    expect(panelSpanClass("subjects", 3, false)).toBe("md:col-span-2 xl:col-span-3");
+    expect(panelSpanClass("weak", 2, false)).toBe("md:col-span-2 xl:col-span-2");
+    expect(panelSpanClass("continue", 7, false)).toBe("md:col-span-2 xl:col-span-7");
   });
 
   it("derives the md span from a manual span: wide panels take both md columns", () => {
@@ -203,7 +248,7 @@ describe("auto-fit defaults", () => {
     expect(resolved.manualSpans.size).toBe(0);
     // A manual resize is a per-panel override only: sizing one panel
     // leaves every other panel on its default span.
-    const sized = setPanelSpan(DEFAULT_DASHBOARD_LAYOUT, "decks", 4);
+    const sized = setPanelSpan(DEFAULT_DASHBOARD_LAYOUT, "decks", 6);
     const after = resolveDashboardLayout(sized);
     expect(after.manualSpans.size).toBe(1);
     expect(after.spans.goal).toBe(DEFAULT_PANEL_SPANS.goal.xl);

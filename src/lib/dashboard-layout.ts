@@ -1,18 +1,15 @@
 /**
- * Dashboard panel layout — order + manual widths, persisted in settings.
+ * Dashboard panel layout — order, width and height overrides, persisted in settings.
  *
  * The dashboard grid is a 12-column grid at the `xl` breakpoint (2 columns
- * at `md`, 1 below that). Panels auto-fit their content by default: each
- * panel takes its default column span and hugs its content (the grid uses
- * `items-start`, so no row is stretched). A manual resize is a per-panel
- * override of the `xl` span only — height is always content-driven, so a
- * resized panel can never reintroduce the empty white space auto-fit
- * removes. Clearing the override returns that panel to auto-fit.
+ * at `md`, 1 below that). Default tile widths form aligned bands; dense
+ * placement fills gaps when conditional widgets are absent. Tiles use their
+ * natural content height until manually resized.
  *
  * The saved shape is deliberately minimal: `order` holds only the panels
  * the user has placed (missing ids append in default order at resolve
- * time) and `spans` holds only manual overrides (a span equal to the
- * default is not stored). An empty `{ order: [], spans: {} }` therefore
+ * time), and `spans` / `heights` hold only manual overrides. An empty
+ * `{ order: [], spans: {}, heights: {} }` therefore
  * means "the layout as shipped", and older saves without this setting at
  * all resolve to exactly the current dashboard.
  *
@@ -38,11 +35,13 @@ export interface DashboardPanelChrome {
   order: number;
   /** Grid span classes for the panel's effective width. */
   spanClass: string;
+  /** Manual height steps; omitted when the panel uses its natural height. */
+  heightSteps?: number;
   /** True while this panel is being dragged. */
   dragging: boolean;
-  /** True when the panel carries a manual width override (auto-fit off). */
+  /** True when the panel carries a manual width or height override. */
   manualSize: boolean;
-  /** Drops the manual width override, returning the panel to auto-fit. */
+  /** Drops manual size overrides, returning the panel to its default size. */
   onResetSize: () => void;
   /** Drag-to-move grip (pointer drag; arrow keys move one slot). */
   gripProps: {
@@ -73,6 +72,7 @@ export const DASHBOARD_PANEL_IDS = [
   "level",
   "streak",
   "due",
+  "exam-readiness",
   "activity",
   "weak",
   "decks",
@@ -98,6 +98,7 @@ export const DEFAULT_DASHBOARD_ORDER: readonly DashboardPanelId[] = [
   "due",
   "streak",
   "srs",
+  "exam-readiness",
   "subjects",
   "activity",
   "weak",
@@ -113,28 +114,29 @@ export const DEFAULT_DASHBOARD_ORDER: readonly DashboardPanelId[] = [
   "duels",
 ];
 
-/** Balanced default column spans for the dashboard's 12-column desktop grid. */
+/** Default Metro-style tile widths on the dashboard's 12-column desktop grid. */
 export const DEFAULT_PANEL_SPANS: Readonly<Record<DashboardPanelId, { md: 1 | 2; xl: number }>> = {
-  launcher: { md: 2, xl: 6 },
-  srs: { md: 2, xl: 6 },
-  continue: { md: 2, xl: 6 },
-  goal: { md: 1, xl: 3 },
-  subjects: { md: 2, xl: 6 },
-  level: { md: 1, xl: 3 },
-  streak: { md: 1, xl: 3 },
-  due: { md: 1, xl: 3 },
-  activity: { md: 2, xl: 6 },
-  weak: { md: 2, xl: 6 },
-  decks: { md: 2, xl: 6 },
-  courses: { md: 2, xl: 6 },
-  papers: { md: 1, xl: 4 },
-  achievements: { md: 1, xl: 4 },
-  stats: { md: 2, xl: 4 },
-  schedule: { md: 2, xl: 6 },
-  notebooks: { md: 2, xl: 6 },
-  league: { md: 1, xl: 4 },
-  "social-feed": { md: 1, xl: 4 },
-  duels: { md: 1, xl: 4 },
+  launcher: { md: 2, xl: 5 },
+  srs: { md: 2, xl: 4 },
+  continue: { md: 2, xl: 7 },
+  goal: { md: 1, xl: 2 },
+  "exam-readiness": { md: 2, xl: 4 },
+  subjects: { md: 2, xl: 3 },
+  level: { md: 1, xl: 2 },
+  streak: { md: 1, xl: 2 },
+  due: { md: 1, xl: 2 },
+  activity: { md: 2, xl: 3 },
+  weak: { md: 2, xl: 2 },
+  decks: { md: 2, xl: 3 },
+  courses: { md: 2, xl: 3 },
+  papers: { md: 1, xl: 3 },
+  achievements: { md: 1, xl: 3 },
+  stats: { md: 1, xl: 3 },
+  schedule: { md: 2, xl: 3 },
+  notebooks: { md: 2, xl: 3 },
+  league: { md: 1, xl: 3 },
+  "social-feed": { md: 1, xl: 6 },
+  duels: { md: 1, xl: 6 },
 };
 
 export const DASHBOARD_COLUMNS = 12;
@@ -143,10 +145,11 @@ export const DASHBOARD_COLUMNS = 12;
 export interface DashboardLayout {
   order: DashboardPanelId[];
   spans: Partial<Record<DashboardPanelId, number>>;
+  heights?: Partial<Record<DashboardPanelId, number>>;
 }
 
 /** The "no saved layout" value — resolves to the shipped dashboard. */
-export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = { order: [], spans: {} };
+export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = { order: [], spans: {}, heights: {} };
 
 export function isDashboardPanelId(value: unknown): value is DashboardPanelId {
   return typeof value === "string" && (DASHBOARD_PANEL_IDS as readonly string[]).includes(value);
@@ -155,6 +158,11 @@ export function isDashboardPanelId(value: unknown): value is DashboardPanelId {
 function clampSpan(span: number, fallback = DASHBOARD_COLUMNS): number {
   if (!Number.isFinite(span)) return fallback;
   return Math.min(DASHBOARD_COLUMNS, Math.max(1, Math.round(span)));
+}
+
+function clampHeight(height: number): number {
+  if (!Number.isFinite(height)) return 1;
+  return Math.min(48, Math.max(5, Math.round(height)));
 }
 
 /**
@@ -166,7 +174,7 @@ function clampSpan(span: number, fallback = DASHBOARD_COLUMNS): number {
  */
 export function normalizeDashboardLayout(value: unknown): DashboardLayout {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { order: [], spans: {} };
+    return { order: [], spans: {}, heights: {} };
   }
   const raw = value as Record<string, unknown>;
   const seen = new Set<DashboardPanelId>();
@@ -187,7 +195,15 @@ export function normalizeDashboardLayout(value: unknown): DashboardLayout {
       spans[key] = clampSpan(entry);
     }
   }
-  return { order, spans };
+  const heights: Partial<Record<DashboardPanelId, number>> = {};
+  if (raw.heights && typeof raw.heights === "object" && !Array.isArray(raw.heights)) {
+    for (const [key, entry] of Object.entries(raw.heights as Record<string, unknown>)) {
+      if (!isDashboardPanelId(key)) continue;
+      if (typeof entry !== "number" || !Number.isFinite(entry)) continue;
+      heights[key] = clampHeight(entry);
+    }
+  }
+  return { order, spans, heights };
 }
 
 export interface ResolvedDashboardLayout {
@@ -197,6 +213,10 @@ export interface ResolvedDashboardLayout {
   spans: Record<DashboardPanelId, number>;
   /** Panels carrying a manual span override (the only ones that are not auto-fit). */
   manualSpans: ReadonlySet<DashboardPanelId>;
+  /** Effective manual height steps; absent means natural height. */
+  heights: Partial<Record<DashboardPanelId, number>>;
+  /** Panels carrying a manual height override. */
+  manualHeights: ReadonlySet<DashboardPanelId>;
 }
 
 /** Merges a saved (possibly partial) layout with the defaults for rendering. */
@@ -207,6 +227,8 @@ export function resolveDashboardLayout(saved: DashboardLayout): ResolvedDashboar
   }
   const spans = {} as Record<DashboardPanelId, number>;
   const manualSpans = new Set<DashboardPanelId>();
+  const heights: Partial<Record<DashboardPanelId, number>> = {};
+  const manualHeights = new Set<DashboardPanelId>();
   for (const id of DASHBOARD_PANEL_IDS) {
     const manual = saved.spans[id];
     if (typeof manual === "number") {
@@ -215,8 +237,13 @@ export function resolveDashboardLayout(saved: DashboardLayout): ResolvedDashboar
     } else {
       spans[id] = DEFAULT_PANEL_SPANS[id].xl;
     }
+    const manualHeight = saved.heights?.[id];
+    if (typeof manualHeight === "number") {
+      heights[id] = clampHeight(manualHeight);
+      manualHeights.add(id);
+    }
   }
-  return { order, spans, manualSpans };
+  return { order, spans, manualSpans, heights, manualHeights };
 }
 
 /**
@@ -256,7 +283,7 @@ export function setPanelSpan(
   } else {
     spans[id] = clamped;
   }
-  return { order: [...layout.order], spans };
+  return { order: [...layout.order], spans, heights: { ...(layout.heights ?? {}) } };
 }
 
 /** Drops a panel's manual span override, returning it to auto-fit. */
@@ -264,12 +291,30 @@ export function resetPanelSpan(layout: DashboardLayout, id: DashboardPanelId): D
   if (!(id in layout.spans)) return layout;
   const spans = { ...layout.spans };
   delete spans[id];
-  return { order: [...layout.order], spans };
+  return { order: [...layout.order], spans, heights: { ...(layout.heights ?? {}) } };
+}
+
+export function setPanelHeight(
+  layout: DashboardLayout,
+  id: DashboardPanelId,
+  height: number,
+): DashboardLayout {
+  const heights = { ...(layout.heights ?? {}) };
+  heights[id] = clampHeight(height);
+  return { order: [...layout.order], spans: { ...layout.spans }, heights };
+}
+
+export function resetPanelHeight(layout: DashboardLayout, id: DashboardPanelId): DashboardLayout {
+  if (!layout.heights || !(id in layout.heights)) return layout;
+  const heights = { ...layout.heights };
+  delete heights[id];
+  return { order: [...layout.order], spans: { ...layout.spans }, heights };
 }
 
 /** True when the user has moved any panel or resized any panel away from the shipped layout. */
 export function hasCustomDashboardLayout(layout: DashboardLayout): boolean {
   if (Object.keys(layout.spans).length > 0) return true;
+  if (Object.keys(layout.heights ?? {}).length > 0) return true;
   if (layout.order.length === 0) return false;
   const resolved = resolveDashboardLayout(layout).order;
   return resolved.some((id, i) => id !== DEFAULT_DASHBOARD_ORDER[i]);

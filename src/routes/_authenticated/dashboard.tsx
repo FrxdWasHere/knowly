@@ -31,6 +31,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard, SkeletonLines } from "@/components/ui/skeleton";
 import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
 import { SrsDashboardWidget } from "@/components/srs/srs-dashboard-widget";
+import { ExamReadinessPanel } from "@/components/srs/exam-readiness-panel";
 import { SrsDueChip } from "@/components/srs/srs-status-badge";
 import { LauncherGrid, LauncherHeading } from "@/components/dashboard/launcher";
 import { LauncherEditor } from "@/components/dashboard/launcher-editor";
@@ -49,6 +50,7 @@ import {
 import { collectDue } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
+import { useDashboardHeightSteps } from "@/hooks/use-dashboard-height-steps";
 import { toast } from "sonner";
 import { currentStreak, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
 import { dayKey, formatDuration } from "@/lib/answers";
@@ -77,8 +79,10 @@ import {
   movePanel,
   panelSpanClass,
   resetPanelSpan,
+  resetPanelHeight,
   resolveDashboardLayout,
   setPanelSpan,
+  setPanelHeight,
   spanFromWidth,
   type DashboardLayout,
   type DashboardPanelChrome,
@@ -133,6 +137,7 @@ const PANEL_TITLES: Record<string, string> = {
   level: "Level & XP",
   streak: "Study streak",
   due: "Cards due",
+  "exam-readiness": "Exam readiness",
   activity: "Recent activity",
   weak: "Weak topics",
   decks: "Recent decks",
@@ -171,14 +176,23 @@ function Widget({
   /** Extra header controls (e.g. the launcher's Customise button). */
   actions?: ReactNode;
 }) {
+  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps);
   return (
     <section
+      ref={ref}
       data-dashboard-panel={id}
-      style={{ order: chrome.order }}
+      data-dashboard-height-steps={heightSteps}
+      style={
+        {
+          order: chrome.order,
+          height: chrome.heightSteps === undefined ? undefined : `${chrome.heightSteps * 24}px`,
+        } as React.CSSProperties
+      }
       className={cn(
-        "panel group relative min-w-0 p-4 transition-shadow",
+        "dashboard-widget panel group relative min-w-0 p-4 transition-shadow",
         tone && BLOCK_TONES[tone],
         chrome.spanClass,
+        chrome.heightSteps !== undefined && "dashboard-widget-resizable",
         // While dragging, the panel lets the pointer see through it so
         // elementFromPoint finds the panel underneath (the grip itself
         // keeps pointer capture, so the drag keeps flowing).
@@ -186,7 +200,7 @@ function Widget({
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="dashboard-widget-header mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -230,12 +244,12 @@ function Widget({
           </button>
         </div>
       </div>
-      {children}
+      <section className="dashboard-widget-body">{children}</section>
       {chrome.resizeProps && (
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -364,13 +378,12 @@ function Dashboard() {
   };
   const show = (id: string) => !hidden.includes(id);
 
-  // ---- Dashboard layout: order + manual widths, persisted in settings ----
+  // ---- Dashboard layout: order + manual sizes, persisted in settings ----
   // The saved layout is minimal (only moved panels and manual spans);
   // resolve fills in unplaced panels and default spans, so a user with no
-  // saved layout sees exactly the dashboard as shipped. Panels auto-fit
-  // their content by default (the grid uses `items-start`, so no panel is
-  // stretched to its row's height); a manual resize overrides the width
-  // of that one panel only, and clearing it returns the panel to auto-fit.
+  // saved layout sees exactly the dashboard as shipped. Default spans make
+  // the visible widgets line up in tile bands; a manual resize overrides
+  // one panel's width and height, and clearing it restores the defaults.
   const savedLayout: DashboardLayout = settings.dashboardLayout;
   const resolved = resolveDashboardLayout(savedLayout);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -389,22 +402,33 @@ function Dashboard() {
   const [previewSpans, setPreviewSpans] = useState<Partial<
     Record<DashboardPanelId, number>
   > | null>(null);
+  const [previewHeights, setPreviewHeights] = useState<Partial<
+    Record<DashboardPanelId, number>
+  > | null>(null);
   const dragRef = useRef<DashboardPanelId | null>(null);
   const resizeRef = useRef<{
     id: DashboardPanelId;
     startX: number;
     startSpan: number;
+    startY: number;
+    startHeight: number;
     colWidth: number;
     latestSpan: number;
+    latestHeight: number;
   } | null>(null);
   const displayOrder = previewOrder ?? resolved.order;
 
   const commitOrder = (order: DashboardPanelId[]) => {
     if (order.join("|") === resolved.order.join("|")) return;
-    updateSettings({ dashboardLayout: { order, spans: savedLayout.spans } });
+    updateSettings({
+      dashboardLayout: { order, spans: savedLayout.spans, heights: savedLayout.heights ?? {} },
+    });
   };
   const commitSpan = (id: DashboardPanelId, span: number) => {
     updateSettings({ dashboardLayout: setPanelSpan(savedLayout, id, span) });
+  };
+  const commitHeight = (id: DashboardPanelId, height: number) => {
+    updateSettings({ dashboardLayout: setPanelHeight(savedLayout, id, height) });
   };
 
   const beginDrag = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -476,7 +500,19 @@ function Dashboard() {
     const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 12;
     const colWidth = (gridWidth + gap) / 12;
     const startSpan = previewSpans?.[id] ?? resolved.spans[id];
-    resizeRef.current = { id, startX: e.clientX, startSpan, colWidth, latestSpan: startSpan };
+    const panel = e.currentTarget.closest<HTMLElement>("[data-dashboard-panel]");
+    const naturalHeight = Number(panel?.dataset.dashboardHeightSteps) || 5;
+    const startHeight = previewHeights?.[id] ?? resolved.heights[id] ?? naturalHeight;
+    resizeRef.current = {
+      id,
+      startX: e.clientX,
+      startSpan,
+      startY: e.clientY,
+      startHeight,
+      colWidth,
+      latestSpan: startSpan,
+      latestHeight: startHeight,
+    };
   };
   const moveResize = (id: DashboardPanelId) => (e: React.PointerEvent<HTMLButtonElement>) => {
     const resize = resizeRef.current;
@@ -486,10 +522,24 @@ function Dashboard() {
       resize.colWidth * 12,
     );
     resize.latestSpan = span;
+    const height = Math.min(
+      48,
+      Math.max(5, Math.round(resize.startHeight + (e.clientY - resize.startY) / 24)),
+    );
+    resize.latestHeight = height;
     setPreviewSpans((prev) => ({ ...(prev ?? {}), [id]: span }));
+    setPreviewHeights((prev) => ({ ...(prev ?? {}), [id]: height }));
   };
   const clearPreviewSpan = (id: DashboardPanelId) => {
     setPreviewSpans((prev) => {
+      if (!prev || !(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return Object.keys(next).length ? next : null;
+    });
+  };
+  const clearPreviewHeight = (id: DashboardPanelId) => {
+    setPreviewHeights((prev) => {
       if (!prev || !(id in prev)) return prev;
       const next = { ...prev };
       delete next[id];
@@ -501,12 +551,24 @@ function Dashboard() {
     if (!resize || resize.id !== id) return;
     resizeRef.current = null;
     clearPreviewSpan(id);
-    if (resize.latestSpan !== resolved.spans[id]) commitSpan(id, resize.latestSpan);
+    clearPreviewHeight(id);
+    let nextLayout = savedLayout;
+    let changed = false;
+    if (resize.latestSpan !== resolved.spans[id]) {
+      nextLayout = setPanelSpan(nextLayout, id, resize.latestSpan);
+      changed = true;
+    }
+    if (resize.latestHeight !== resize.startHeight) {
+      nextLayout = setPanelHeight(nextLayout, id, resize.latestHeight);
+      changed = true;
+    }
+    if (changed) updateSettings({ dashboardLayout: nextLayout });
   };
   const cancelResize = (id: DashboardPanelId) => () => {
     if (!resizeRef.current || resizeRef.current.id !== id) return;
     resizeRef.current = null;
     clearPreviewSpan(id);
+    clearPreviewHeight(id);
   };
   const resizeWithKeyboard =
     (id: DashboardPanelId) => (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -516,19 +578,41 @@ function Dashboard() {
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         commitSpan(id, resolved.spans[id] + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const naturalHeight =
+          Number(
+            e.currentTarget.closest<HTMLElement>("[data-dashboard-panel]")?.dataset
+              .dashboardHeightSteps,
+          ) || 5;
+        commitHeight(id, Math.max(5, (resolved.heights[id] ?? naturalHeight) - 1));
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const naturalHeight =
+          Number(
+            e.currentTarget.closest<HTMLElement>("[data-dashboard-panel]")?.dataset
+              .dashboardHeightSteps,
+          ) || 5;
+        commitHeight(id, (resolved.heights[id] ?? naturalHeight) + 1);
       }
     };
 
   const chromeFor = (id: DashboardPanelId): DashboardPanelChrome => {
     const span = previewSpans?.[id] ?? resolved.spans[id];
-    const manual = resolved.manualSpans.has(id);
+    const height = previewHeights?.[id] ?? resolved.heights[id];
+    const manualWidth = resolved.manualSpans.has(id) || previewSpans?.[id] !== undefined;
+    const manualSize =
+      manualWidth || resolved.manualHeights.has(id) || previewHeights?.[id] !== undefined;
     return {
       order: displayOrder.indexOf(id),
-      spanClass: panelSpanClass(id, span, manual || previewSpans?.[id] !== undefined),
+      spanClass: panelSpanClass(id, span, manualWidth),
+      heightSteps: height,
       dragging: dragId === id,
-      manualSize: manual,
+      manualSize,
       onResetSize: () => {
-        updateSettings({ dashboardLayout: resetPanelSpan(savedLayout, id) });
+        updateSettings({
+          dashboardLayout: resetPanelHeight(resetPanelSpan(savedLayout, id), id),
+        });
       },
       gripProps: {
         "aria-label": `Drag to move ${PANEL_TITLES[id] ?? "widget"} widget`,
@@ -539,7 +623,7 @@ function Dashboard() {
         onKeyDown: moveWithKeyboard(id),
       },
       resizeProps: {
-        "aria-label": `Resize ${PANEL_TITLES[id] ?? "widget"} panel`,
+        "aria-label": `Resize ${PANEL_TITLES[id] ?? "widget"} tile width and height; arrow keys resize`,
         onPointerDown: beginResize(id),
         onPointerMove: moveResize(id),
         onPointerUp: endResize(id),
@@ -670,7 +754,7 @@ function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <header className="panel anim-fade-up mb-4 flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between sm:p-5">
+      <header className="dashboard-hero panel anim-fade-up mb-4 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <div className="shrink-0">
             {avatarUrl ? (
@@ -749,7 +833,7 @@ function Dashboard() {
         })()}
       </header>
 
-      <div ref={gridRef} className="bento-grid items-start md:grid-cols-2 xl:grid-cols-12 stagger">
+      <div ref={gridRef} className="bento-grid md:grid-cols-2 xl:grid-cols-12 stagger">
         {show("launcher") && (
           <Widget
             id="launcher"
@@ -804,7 +888,20 @@ function Dashboard() {
             <SrsDashboardWidget
               decks={decks}
               dailyNewCardCap={state.settings.srs.dailyNewCardCap}
+              compact
             />
+          </Widget>
+        )}
+
+        {show("exam-readiness") && decks.length > 0 && (
+          <Widget
+            id="exam-readiness"
+            title="Exam readiness"
+            icon={CalendarDays}
+            onHide={hide}
+            chrome={chromeFor("exam-readiness")}
+          >
+            <ExamReadinessPanel decks={decks} />
           </Widget>
         )}
 

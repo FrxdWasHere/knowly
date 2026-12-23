@@ -186,7 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
   achievementPopups: true,
   developerMode: false,
   hiddenWidgets: [],
-  dashboardLayout: { order: [], spans: {} },
+  dashboardLayout: { order: [], spans: {}, heights: {} },
   launcherApps: [],
 };
 

@@ -29,6 +29,7 @@ import { weekLabel } from "@/lib/social-helpers";
 import { LeagueTable } from "./league-views";
 import { FeedList } from "./activity-feed";
 import { cn } from "@/lib/utils";
+import { useDashboardHeightSteps } from "@/hooks/use-dashboard-height-steps";
 
 /** Same shell as the dashboard's Widget (kept local to avoid a route import cycle). */
 function SocialWidget({
@@ -49,13 +50,22 @@ function SocialWidget({
   /** Grid position, width and drag/resize handles from the dashboard layout. */
   chrome: DashboardPanelChrome;
 }) {
+  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps);
   return (
     <section
+      ref={ref}
       data-dashboard-panel={id}
-      style={{ order: chrome.order }}
+      data-dashboard-height-steps={heightSteps}
+      style={
+        {
+          order: chrome.order,
+          height: chrome.heightSteps === undefined ? undefined : `${chrome.heightSteps * 24}px`,
+        } as React.CSSProperties
+      }
       className={cn(
-        "panel group relative min-w-0 p-4 transition-shadow",
+        "dashboard-widget panel group relative min-w-0 p-4 transition-shadow",
         chrome.spanClass,
+        chrome.heightSteps !== undefined && "dashboard-widget-resizable",
         chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-float",
         className,
       )}
@@ -97,12 +107,12 @@ function SocialWidget({
           </button>
         </div>
       </div>
-      {children}
+      <section className="dashboard-widget-body">{children}</section>
       {chrome.resizeProps && (
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-ew-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-surface-2 group-hover:opacity-100 group-focus-within:opacity-100 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
