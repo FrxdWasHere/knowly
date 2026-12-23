@@ -171,7 +171,8 @@ function LoginPage() {
   const [demoBusy, setDemoBusy] = useState(false);
   // Themed replacement for the old window.confirm before the demo
   // replaces a local workspace: { quarantined } while awaiting the
-  // user's call, null when no confirmation is pending.  const [demoConfirm, setDemoConfirm] = useState<{ quarantined: boolean } | null>(null);
+  // user's call, null when no confirmation is pending.
+  const [demoConfirm, setDemoConfirm] = useState<{ quarantined: boolean } | null>(null);
   // FOSS audit items 5/22: explicit agreement + age/guardian
   // attestation at signup, unticked by default, signup mode only.
   const [agreed, setAgreed] = useState(false);
