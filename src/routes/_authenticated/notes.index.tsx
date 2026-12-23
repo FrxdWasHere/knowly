@@ -319,7 +319,7 @@ function NotesLibraryPage() {
   return (
     <AppPage>
       <PageHeader
-        eyebrow="Library"
+        eyebrow="Learning"
         title="Notebooks"
         description="Handwritten pages, typed notes, PDFs and study tape — stored on this device. Link a notebook to a course or deck whenever you want."
         action={
@@ -360,8 +360,8 @@ function NotesLibraryPage() {
               <Plus className="size-4" /> New notebook
             </Button>
             <SelectToggleButton selection={selection} total={filtered.length} />
-            <Button variant="ghost" size="icon" onClick={tour.replay} aria-label="Replay tour">
-              <Compass className="size-4" />
+            <Button variant="ghost" size="sm" onClick={tour.replay}>
+              <Compass className="size-4" /> Tour
             </Button>
           </>
         }

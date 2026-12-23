@@ -137,89 +137,91 @@ function DeckLibrary() {
         }
       />
 
-      <div
-        className="mb-6 space-y-3 rounded-[calc(var(--radius)+2px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
-        role="search"
-        aria-label="Deck filters"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-56 flex-1">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search decks, subjects, tags…"
-              aria-label="Search decks, subjects, tags"
-              className="pl-9"
+      {state.decks.length > 0 && (
+        <div
+          className="mb-6 space-y-3 rounded-[calc(var(--radius)+2px)] border-[1.5px] border-border bg-surface p-4 shadow-sheet sm:p-5"
+          role="search"
+          aria-label="Deck filters"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-56 flex-1">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search decks, subjects, tags…"
+                aria-label="Search decks, subjects, tags"
+                className="pl-9"
+              />
+            </div>
+            <Selector
+              label="Sort decks"
+              isLabelHidden
+              value={sort}
+              onChange={(next) => next && setSort(next as typeof sort)}
+              options={[
+                { value: "recent", label: "Recently studied" },
+                { value: "due", label: "Most due now" },
+                { value: "title", label: "Title A–Z" },
+                { value: "questions", label: "Most questions" },
+                { value: "completion", label: "Completion" },
+              ]}
             />
+            {state.labels.length > 0 && (
+              <Select value={labelFilter} onValueChange={setLabelFilter}>
+                <SelectTrigger className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All labels</SelectItem>
+                  {state.labels.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.emoji ? `${l.emoji} ` : ""}
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <ViewToggle view={view} onChange={setView} label="Deck library layout" />
           </div>
-          <Selector
-            label="Sort decks"
-            isLabelHidden
-            value={sort}
-            onChange={(next) => next && setSort(next as typeof sort)}
-            options={[
-              { value: "recent", label: "Recently studied" },
-              { value: "due", label: "Most due now" },
-              { value: "title", label: "Title A–Z" },
-              { value: "questions", label: "Most questions" },
-              { value: "completion", label: "Completion" },
-            ]}
+          <FacetChips
+            label="Subject"
+            facets={subjectFacets}
+            selected={subject}
+            onSelect={setSubject}
+            totalCount={state.decks.length}
+            allLabel="All subjects"
           />
-          {state.labels.length > 0 && (
-            <Select value={labelFilter} onValueChange={setLabelFilter}>
-              <SelectTrigger className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All labels</SelectItem>
-                {state.labels.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.emoji ? `${l.emoji} ` : ""}
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <ViewToggle view={view} onChange={setView} label="Deck library layout" />
-        </div>
-        <FacetChips
-          label="Subject"
-          facets={subjectFacets}
-          selected={subject}
-          onSelect={setSubject}
-          totalCount={state.decks.length}
-          allLabel="All subjects"
-        />
-        <FacetChips
-          label="Tags"
-          facets={tagFacets}
-          selected={tag}
-          onSelect={setTag}
-          totalCount={state.decks.length}
-          allLabel="All tags"
-          prefix="#"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchChip query={q} onClear={() => setQ("")} />
-          <p
-            className="font-mono text-[11px] tabular-nums text-muted-foreground"
-            aria-live="polite"
-          >
-            Showing {decks.length} of {state.decks.length} decks
-          </p>
-          {filtersActive && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="press min-h-11 rounded-full px-2 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          <FacetChips
+            label="Tags"
+            facets={tagFacets}
+            selected={tag}
+            onSelect={setTag}
+            totalCount={state.decks.length}
+            allLabel="All tags"
+            prefix="#"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchChip query={q} onClear={() => setQ("")} />
+            <p
+              className="font-mono text-[11px] tabular-nums text-muted-foreground"
+              aria-live="polite"
             >
-              Clear all filters
-            </button>
-          )}
+              Showing {decks.length} of {state.decks.length} decks
+            </p>
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="press min-h-11 rounded-full px-2 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                Clear all filters
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <MultiSelectToolbar
         selection={selection}

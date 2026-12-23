@@ -64,8 +64,8 @@ function StatsPage() {
     { label: "Questions answered", value: p.totalAnswered.toLocaleString() },
     { label: "Overall accuracy", value: `${accuracy}%` },
     { label: "Study time", value: formatDuration(p.studyTimeMs) },
-    { label: "Current streak", value: `${currentStreak(p)} d` },
-    { label: "Longest streak", value: `${p.longestStreak} d` },
+    { label: "Current streak", value: `${currentStreak(p)}d` },
+    { label: "Longest streak", value: `${p.longestStreak}d` },
     { label: "Quizzes completed", value: `${p.quizzesCompleted}` },
     { label: "Perfect quizzes", value: `${p.perfectQuizzes}` },
     { label: "Best combo", value: `${p.bestCombo}x` },
@@ -79,7 +79,7 @@ function StatsPage() {
         description="Every number below is computed from sessions stored locally on this device."
         action={
           <>
-            <Button variant="outline" asChild>
+            <Button asChild>
               <Link to="/quiz">Start a quiz</Link>
             </Button>
             <PopoutButton />

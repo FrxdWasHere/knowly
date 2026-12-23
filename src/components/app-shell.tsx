@@ -12,6 +12,7 @@ import {
   Rocket,
   GraduationCap,
   ChevronDown,
+  ChevronUp,
   BookOpen,
   Table2,
   Target,
@@ -823,17 +824,30 @@ export function AppShell({
                 </div>
               </div>
             ) : (
-              <div className="relative space-y-3 border-t border-sidebar-border p-4">
-                <div className="rounded-2xl border border-border bg-background p-4">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-display text-sm font-bold">Lv {level}</span>
+              <div className="relative space-y-3 border-t border-sidebar-border p-3">
+                <div
+                  className={cn(
+                    "rounded-2xl border border-border bg-background",
+                    collapsed ? "p-2.5 text-center" : "p-4",
+                  )}
+                  title={`Level ${level} · ${intoLevel}/${needed} XP`}
+                >
+                  <div
+                    className={cn(
+                      "flex items-center text-xs",
+                      collapsed ? "justify-center" : "justify-between",
+                    )}
+                  >
+                    <span className="whitespace-nowrap font-display text-sm font-bold">
+                      Lv {level}
+                    </span>
                     {!collapsed && (
-                      <span className="text-muted-foreground">
+                      <span className="whitespace-nowrap tabular-nums text-muted-foreground">
                         {intoLevel}/{needed} XP
                       </span>
                     )}
                   </div>
-                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-hover">
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
                     <div
                       className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[calc(700ms/var(--speed,1))] ease-(--ease-out-paper)"
                       style={{ transform: `scaleX(${pct / 100})` }}
@@ -869,7 +883,7 @@ export function AppShell({
             <span className="font-display font-bold tracking-tight">Knowly</span>
           </div>
           {sharedView ? (
-            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground xl:flex">
+            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
               <BookOpen className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">
                 {typeof sharedView === "object"
@@ -881,11 +895,14 @@ export function AppShell({
               </span>
             </div>
           ) : (
-            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground xl:flex">
+            <div className="hidden min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surface-2/70 px-3.5 py-2 text-xs font-medium text-muted-foreground lg:flex">
               <span className="inline-flex size-2 shrink-0 rounded-full bg-success" />
               <HardDrive className="size-3.5 shrink-0" />
               <span className="truncate">
-                Everything saved on this device · export a copy to move it
+                <span className="hidden xl:inline">
+                  Everything saved on this device · export a copy to move it
+                </span>
+                <span className="xl:hidden">Saved on this device</span>
               </span>
             </div>
           )}
@@ -913,7 +930,10 @@ export function AppShell({
                 </button>
                 <span className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Flame className="size-3.5 text-primary" />
-                  {currentStreak(state.progress)} day
+                  {(() => {
+                    const streak = currentStreak(state.progress);
+                    return `${streak} ${streak === 1 ? "day" : "days"}`;
+                  })()}
                 </span>
                 <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-3 py-2 text-xs font-semibold min-[720px]:inline-flex">
                   <Zap className="size-3.5 text-primary" />
@@ -1022,7 +1042,7 @@ export function AppShell({
                 className={mobilePillClass}
               >
                 More
-                <ChevronDown
+                <ChevronUp
                   className={cn("size-3.5 transition-transform", moreOpen && "rotate-180")}
                 />
               </button>
@@ -1075,6 +1095,25 @@ export function AppShell({
                   </p>
                 </div>
               </section>
+              {(user || isDemoSession) && (
+                <section className="mt-1 border-t border-border px-2 py-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-center"
+                    onClick={() => {
+                      void signOut().catch((error: unknown) => {
+                        console.error("[Auth] Sign-out failed:", error);
+                        toast.error("Could not sign out. Please try again.");
+                      });
+                    }}
+                  >
+                    <LogOut className="size-4" />
+                    Sign out
+                  </Button>
+                </section>
+              )}
             </div>
           )}
         </div>
