@@ -151,7 +151,7 @@ function ModulesIndex() {
             />
           </div>
           <Select value={sort} onValueChange={(value) => setSort(value as ModuleSort)}>
-            <SelectTrigger className="w-44" aria-label="Sort modules">
+            <SelectTrigger className="w-52" aria-label="Sort modules">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

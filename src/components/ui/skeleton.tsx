@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  *
  * The utility is an opacity pulse only: no shimmer sweep, no layout
  * shift, and the central `.potato-mode` / `.reduce-motion` rules in
- * styles.css still it completely, so a Potato laptop paints a flat
+ * styles.css stop it completely, so a Potato laptop paints a flat
  * warm block and nothing moves. Size it with width/height utilities at
  * the call site so the placeholder occupies exactly the space the real
  * content will — that is what keeps the swap shift-free.

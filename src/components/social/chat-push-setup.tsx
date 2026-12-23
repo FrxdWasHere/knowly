@@ -104,8 +104,8 @@ export function ChatPushSetup() {
       </div>
       {status.needsVapidKey && status.supported && (
         <p className="text-xs leading-5 text-muted-foreground">
-          Push isn't ready yet — the app still needs its VAPID keys and the chat-push server
-          function deployed. Ask the app owner to finish the push setup.
+          Background push notifications are not enabled on this server yet. In-app alerts and
+          browser notifications still work while Knowly is open.
         </p>
       )}
       {status.permission === "denied" && (

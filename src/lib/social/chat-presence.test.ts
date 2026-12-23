@@ -177,14 +177,20 @@ describe("pruneTypingStates", () => {
 });
 
 describe("formatLastSeen", () => {
-  const now = new Date("2026-12-08T12:00:00Z");
+  // Build relative to local noon so calendar-day assertions hold in every timezone.
+  const now = new Date(2026, 11, 8, 12, 0, 0);
+  const offsetIso = (ms: number) => new Date(now.getTime() - ms).toISOString();
   it("labels recent, hourly, yesterday and older sightings", () => {
     expect(formatLastSeen(null, now)).toBeNull();
-    expect(formatLastSeen("2026-12-08T11:59:30Z", now)).toBe("last seen just now");
-    expect(formatLastSeen("2026-12-08T11:55:00Z", now)).toBe("last seen 5m ago");
-    expect(formatLastSeen("2026-12-08T10:00:00Z", now)).toBe("last seen 2h ago");
-    expect(formatLastSeen("2026-12-07T18:00:00Z", now)).toBe("last seen yesterday");
-    expect(formatLastSeen("2026-12-03T09:00:00Z", now)).toBe("last seen Dec 3");
+    expect(formatLastSeen(offsetIso(30_000), now)).toBe("last seen just now");
+    expect(formatLastSeen(offsetIso(5 * 60_000), now)).toBe("last seen 5m ago");
+    expect(formatLastSeen(offsetIso(2 * 3_600_000), now)).toBe("last seen 2h ago");
+    expect(formatLastSeen(new Date(2026, 11, 7, 18, 0, 0).toISOString(), now)).toBe(
+      "last seen yesterday",
+    );
+    expect(formatLastSeen(new Date(2026, 11, 3, 9, 0, 0).toISOString(), now)).toBe(
+      "last seen Dec 3",
+    );
     expect(formatLastSeen("not-a-date", now)).toBeNull();
   });
 });

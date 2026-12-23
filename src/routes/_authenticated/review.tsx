@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Brain, CheckCircle2, Eye, RotateCcw } from "lucide-react";
+import { ArrowLeft, Brain, CheckCircle2, Eye, Layers, RotateCcw } from "lucide-react";
 import { AppPage } from "@/components/app-page";
+import { PageHeader } from "@/components/app-shell";
 import { PopoutButton } from "@/components/popout-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -390,45 +391,77 @@ function ReviewSession() {
   }
 
   if (!total) {
+    const noDecks = !deckFilter && state.decks.length === 0;
     return (
-      <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-12">
-        <span className="icon-tile mx-auto size-14 rounded-full! bg-success/10 text-success">
-          <CheckCircle2 className="size-7" />
-        </span>
-        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">
-          {weakMode ? "No weak spots found" : "Nothing due right now"}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {reviewEmptyStateMessage(deckFilter, weakMode)}
-        </p>
-        <div className="mt-7 flex justify-center gap-2">
-          {deckFilter ? (
-            <>
-              <Button
-                onClick={() =>
-                  void navigate({
-                    to: "/study/$deckId",
-                    params: { deckId: deckFilter },
-                    search: { part: undefined, stageId: undefined, activityId: undefined },
-                  })
-                }
-              >
-                Study this deck
-              </Button>
-              <Button variant="outline" onClick={returnToDeck}>
-                Back to deck
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button asChild>
-                <Link to="/decks">Browse decks</Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link to="/dashboard">Dashboard</Link>
-              </Button>
-            </>
-          )}
+      <div>
+        <PageHeader
+          eyebrow="Study"
+          title={weakMode ? "Weak Spots" : "Daily Review"}
+          description={
+            weakMode
+              ? "Focus on the cards you find hardest across your library."
+              : "Review only the cards your spaced repetition schedule says are due today."
+          }
+        />
+        <div className="panel anim-fade-up mx-auto max-w-xl p-8 text-center sm:p-12">
+          <span
+            className={cn(
+              "icon-tile mx-auto size-14 rounded-full!",
+              noDecks ? "bg-primary/10 text-primary" : "bg-success/10 text-success",
+            )}
+          >
+            {noDecks ? <Layers className="size-7" /> : <CheckCircle2 className="size-7" />}
+          </span>
+          <h2 className="mt-5 font-display text-2xl font-bold tracking-tight">
+            {noDecks
+              ? "No decks yet"
+              : weakMode
+                ? "No weak spots found"
+                : "Nothing due right now"}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {noDecks
+              ? "Add or import a deck first, and Knowly will schedule your daily reviews automatically."
+              : reviewEmptyStateMessage(deckFilter, weakMode)}
+          </p>
+          <div className="mt-7 flex flex-wrap justify-center gap-2">
+            {deckFilter ? (
+              <>
+                <Button
+                  onClick={() =>
+                    void navigate({
+                      to: "/study/$deckId",
+                      params: { deckId: deckFilter },
+                      search: { part: undefined, stageId: undefined, activityId: undefined },
+                    })
+                  }
+                >
+                  Study this deck
+                </Button>
+                <Button variant="outline" onClick={returnToDeck}>
+                  Back to deck
+                </Button>
+              </>
+            ) : noDecks ? (
+              <>
+                <Button asChild>
+                  <Link to="/decks">Go to Deck Library</Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link to="/generate">Open Prompt Studio</Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild>
+                  <Link to="/decks">Browse decks</Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link to="/dashboard">Dashboard</Link>
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     );
