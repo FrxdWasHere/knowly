@@ -40,8 +40,8 @@ export function jsonFileRule(name: string) {
 
 /** Strict instructions to follow the format completely and include all fields */
 export const STRICT_FORMAT_RULES = [
-  "CRITICAL: You MUST follow this format EXACTLY. Every field shown in the schema is REQUIRED — do not omit optional fields, do not add new fields, do not rename fields.",
-  "CRITICAL: Include ALL fields from the complete sample, whether marked optional or not. The app requires every field to be present.",
+  "CRITICAL: Follow the schema exactly. Include every field marked required; never omit a required field, add an unsupported field, or rename a field.",
+  "CRITICAL: For optional fields, include and fully complete them whenever they apply to this object or question type; omit only fields that genuinely do not apply.",
   "CRITICAL: Validate your entire output against the complete sample provided above — every key, every data type, every structure must match.",
   "CRITICAL: If you are unsure about a field or its value, refer directly to the complete sample — copy its structure and adapt only the string content.",
 ].join("\n");
@@ -88,6 +88,16 @@ ${ASSERTION_REASON_VERDICTS.map((verdict) => `  //   "${verdict}"`).join("\n")}
   "checklist": [{ "step": string, "points": number }], // practical-task: observable steps
   "tier2": { "question": string, "options": string[], "answer": string } // two-tier: the reason tier
 }`;
+
+/** Repeated requirements for fully formed question objects in every prompt preset. */
+export const QUESTION_COMPLETENESS_RULES = `REQUIREMENTS — COMPLETE QUESTION OBJECTS (MANDATORY)
+- Every question must be a complete Question object. Never output a partial object, a question with missing required properties, or a question containing blank, placeholder, "TBD", or guessed answer content.
+- Populate "type" and non-empty "question" for every item. Complete all shared learning fields: "answer" when used by the type, "explanation", "difficulty", "concept", "hint", "tags", and "tutor.simple", "tutor.mnemonic", and "tutor.example". Complete "incorrectExplanation" for single-answer questions and the applicable "tutor.whyCorrect" and "tutor.whyWrong" fields. Do not leave required strings empty or use empty arrays to stand in for content.
+- Fill every type-specific property completely. Multiple choice and multiple select need complete options and correct-answer data; ordering needs every ordered item; matching needs every pair; word-bank needs every blank and its full word bank; assertion-reason needs both statements and a valid verdict; multi-part and set questions need every part; structured stimulus, table, chart, numeric, rubric, grid, checklist, diagram, and tier-two fields must be complete whenever that type uses them.
+- Complete "points" for every exam question and whenever marks are part of the requested output. If a question uses "stimulus", "stimulusTable", "stimulusChart", "numeric", "rubric", "parts", "assertion", "reason", "diagram", "grid", "checklist", or "tier2", fill that entire structure with valid, usable content.
+- For every nested object or array, complete every required nested property too. Each part needs its label, prompt, answer, and any type-relevant options or marks; each tutor wrong-answer entry needs both the exact option and its specific explanation.
+- Read the complete Question schema before writing. Include all shared fields and every field required by the chosen type; include optional fields whenever they add needed information, and omit type-inapplicable fields instead of inventing filler values.
+- Before returning JSON, audit every question against the schema and the rules above. Check every field and nested field one by one, confirm answers match their options or stimulus, and repair every omission before output.`;
 
 /**
  * The tutor notes are written with the question, not fetched later: the app is
@@ -278,6 +288,8 @@ ${lengthInstructions}
 QUESTION OBJECT — every field, verbatim
 ${QUESTION_SCHEMA_TEXT}
 
+${QUESTION_COMPLETENESS_RULES}
+
 TUTOR NOTES — pre-written inside every question
 ${TUTOR_RULES}
 
@@ -292,6 +304,8 @@ ${SAMPLE_DECK_JSON}
 
 FORMAT ADHERENCE — CRITICAL
 ${STRICT_FORMAT_RULES}
+
+QUESTION COMPLETENESS CHECK — before returning, inspect every question and every nested property against the requirements above. Preserve the full requested question count and every Learning Path stage; do not return until every required field and question-to-stage reference is complete.
 
 INTERACTIVE TYPE RULES
 - ordering: list "items" in the correct sequence; the app shuffles them for the learner. No "answer" field.
@@ -398,6 +412,8 @@ ${QUESTION_PACK_SCHEMA_TEXT}
 QUESTION OBJECT — every field, verbatim
 ${QUESTION_SCHEMA_TEXT}
 
+${QUESTION_COMPLETENESS_RULES}
+
 TUTOR NOTES — pre-written inside every question
 ${TUTOR_RULES}
 
@@ -407,6 +423,8 @@ ${SAMPLE_QUESTIONS_JSON}
 
 FORMAT ADHERENCE — CRITICAL
 ${STRICT_FORMAT_RULES}
+
+QUESTION COMPLETENESS CHECK — before returning, inspect every new question and every nested property against the requirements above. Preserve the full requested new-question count; do not return until every required field is complete.
 
 INTERACTIVE TYPE RULES
 - ordering: list "items" in the correct sequence; the app shuffles them. No "answer" field.

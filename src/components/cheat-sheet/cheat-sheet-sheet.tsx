@@ -372,7 +372,7 @@ export function cheatSheetPaperColors(
         // precomputed, so --border is plain hex on Chromium 109 too.
         mixSrgbHex(design.paperInk, design.paperPage, 0.8),
     accent: derived["--document-accent"]!,
-    pattern: friendly ? "none" : design.pagePattern,
+    pattern: friendly ? "none" : (derived.backgroundImage as string),
   };
 }
 

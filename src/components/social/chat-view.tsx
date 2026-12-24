@@ -638,7 +638,7 @@ export function StudyRoomList({
                   className={cn(
                     "relative flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition-paper hover:bg-surface-2/70 focus-visible:outline-2 focus-visible:outline-primary",
                     selected &&
-                      "bg-surface shadow-sheet before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
+                      "bg-surface-hover before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:bg-primary",
                   )}
                 >
                   <span
@@ -717,7 +717,7 @@ export function ChatThreadListItem({
     <li>
       <div
         className={cn(
-          "relative flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 transition-paper hover:bg-surface-2/70",
+          "relative flex min-h-11 w-full items-center gap-2 overflow-hidden rounded-md px-2 py-1.5 transition-colors hover:bg-surface-hover",
           selected &&
             "bg-surface shadow-sheet before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
           unread && !selected && "bg-primary/10",
@@ -738,7 +738,7 @@ export function ChatThreadListItem({
                 avatarImage={other.avatar_image}
                 displayName={other.display_name}
                 size="sm"
-                className="size-10 rounded-full text-xl"
+                className="size-8 rounded-full text-base"
               />
             </button>
             {otherId && (
@@ -782,7 +782,7 @@ export function ChatThreadListItem({
             <span className="flex items-center gap-1.5">
               <span
                 className={cn(
-                  "truncate text-[15px]",
+                  "truncate text-sm",
                   unread ? "font-semibold text-foreground" : "font-medium",
                 )}
               >
@@ -795,7 +795,7 @@ export function ChatThreadListItem({
             </span>
             <span
               className={cn(
-                "block truncate text-[13px]",
+                "block truncate text-xs",
                 unread ? "font-medium text-foreground" : "text-muted-foreground",
               )}
             >
@@ -1213,12 +1213,11 @@ function ChatMessageRow({
         // the row (-top-3), so give it a gap to sit in instead of
         // covering the previous message's last line. On md+ the
         // toolbar is hover-only and the dense spacing stays.
-        "group relative mt-3 flex scroll-mt-6 gap-3 px-4 pb-1 sm:px-6 md:mt-0",
-        mine && "flex-row-reverse",
-        runStart ? "pt-4" : "pt-1",
+        "group relative flex scroll-mt-6 gap-3 px-4 pb-0.5 transition-colors hover:bg-surface-2 sm:px-6",
+        runStart ? "pt-3" : "pt-0.5",
       )}
     >
-      <div className="w-11 shrink-0">
+      <div className="w-9 shrink-0">
         {runStart ? (
           <button
             type="button"
@@ -1234,7 +1233,7 @@ function ChatMessageRow({
                 avatarImage={sender.avatar_image}
                 displayName={sender.display_name}
                 size="sm"
-                className="size-10 rounded-full text-xl"
+                className="size-9 rounded-full text-lg"
               />
             ) : (
               <span
@@ -1254,19 +1253,9 @@ function ChatMessageRow({
           </time>
         )}
       </div>
-      <div
-        className={cn(
-          "flex min-w-0 max-w-[min(42rem,86%)] flex-1 flex-col sm:max-w-[min(42rem,78%)]",
-          mine ? "items-end" : "items-start",
-        )}
-      >
+      <div className={cn("flex min-w-0 flex-1 flex-col items-start")}>
         {runStart && (
-          <p
-            className={cn(
-              "mb-1.5 flex flex-wrap items-baseline gap-x-2.5 px-1",
-              mine && "flex-row-reverse text-right",
-            )}
-          >
+          <p className={cn("mb-0.5 flex flex-wrap items-baseline gap-x-2")}>
             <span className="text-[15px] font-semibold text-foreground">{displayName}</span>
             {sender?.is_verified ? <VerifiedBadge className="size-3.5" /> : null}
             <time dateTime={message.created_at} className="text-xs text-muted-foreground">
@@ -1291,14 +1280,7 @@ function ChatMessageRow({
             Forwarded
           </p>
         )}
-        <div
-          className={cn(
-            "max-w-full rounded-[1.4rem] border px-4 py-3 shadow-sheet",
-            mine
-              ? "rounded-br-md border-primary/30 bg-primary/10"
-              : "rounded-bl-md border-border bg-surface",
-          )}
-        >
+        <div className={cn("max-w-full break-words text-sm leading-relaxed")}>
           {editing ? (
             <ChatMessageEditor
               message={message}
@@ -1546,7 +1528,7 @@ export function ChatMessageList({
   return (
     <div
       ref={listRef}
-      className="min-h-0 flex-1 overflow-y-auto py-5"
+      className="min-h-0 flex-1 overflow-y-auto py-3"
       role="log"
       aria-label="Messages"
       aria-live="polite"
@@ -1576,13 +1558,17 @@ export function ChatMessageList({
           const previous = index > 0 ? messages[index - 1] : null;
           const dayChanged = !previous || !sameDay(previous.created_at, message.created_at);
           const senderChanged = !previous || previous.sender_id !== message.sender_id;
-          const runStart = dayChanged || senderChanged;
+          const timeSeparated = previous
+            ? new Date(message.created_at).getTime() - new Date(previous.created_at).getTime() >
+              7 * 60 * 1000
+            : false;
+          const runStart = dayChanged || senderChanged || timeSeparated;
           const sender = profiles.get(message.sender_id);
           return (
             <div key={message.id}>
               {index === unreadDividerIndex && (
                 <div
-                  className="flex items-center gap-3 px-5 py-3 sm:px-6"
+                  className="flex items-center gap-3 px-5 py-2 sm:px-6"
                   role="separator"
                   aria-label="New messages"
                 >
@@ -1600,7 +1586,7 @@ export function ChatMessageList({
                   aria-label={formatDayLabel(message.created_at)}
                 >
                   <span className="h-px flex-1 bg-border" aria-hidden />
-                  <span className="chip border-accent/30 bg-accent/10 px-3 py-1 text-accent shadow-sheet">
+                  <span className="text-xs font-semibold text-muted-foreground">
                     {formatDayLabel(message.created_at)}
                   </span>
                   <span className="h-px flex-1 bg-border" aria-hidden />
@@ -1949,7 +1935,7 @@ export function ChatComposer({
   };
 
   return (
-    <div className="relative m-3 mt-1 flex shrink-0 items-end gap-1.5 rounded-[26px] border border-border bg-surface p-2 shadow-lift transition-paper focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10 sm:mx-5 sm:mb-4">
+    <div className="relative mx-3 mb-3 mt-1 flex shrink-0 items-end gap-1 rounded-lg border border-border bg-surface-2 p-1.5 transition-colors focus-within:border-primary/50 sm:mx-5 sm:mb-4">
       {popupOpen && (
         <div
           role="listbox"
@@ -2118,7 +2104,7 @@ export function ChatComposer({
           const target = event.target as HTMLTextAreaElement;
           refreshMention(value, target.selectionStart ?? 0);
         }}
-        placeholder="Write a message… (Enter to send, @ to mention)"
+        placeholder="Message…"
         rows={1}
         maxLength={2000}
         disabled={disabled || sending}

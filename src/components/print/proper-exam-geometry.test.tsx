@@ -62,15 +62,15 @@ describe("proper exam print geometry", () => {
     expect(html).toContain('data-columns="2"');
     expect(html).toContain("exam-sheet-academic");
     expect(html).toContain("exam-questions-two-col");
-    expect(html).toContain("Georgia, Cambria");
-    expect(html).toContain("Knowly · Learning Paper");
+    expect(html).toContain("--document-heading-font:var(--font-display-family)");
+    expect(html).toContain("Knowly · Exam paper");
     expect(html).toContain("[1]");
   });
 
   it("studio injects @page size with margin 0; sheet padding is the margin", () => {
     const studio = readFileSync(new URL("./proper-exam-studio.tsx", import.meta.url), "utf8");
     expect(studio).toContain("@page { size: ${dims.width}px ${dims.height}px; margin: 0; }");
-    expect(studio).toContain('layout="academic"');
+    expect(studio).toContain('layout="standard"');
     expect(studio).toContain("spacing: 75");
     expect(studio).toContain("scalePt={10}");
     expect(studio).toContain("knowly.exam-print-columns.${exam.id}");

@@ -227,13 +227,11 @@ describe("ChatMessageList", () => {
     expect(html.split(">Me<").length - 1).toBe(1);
     // Every message carries exactly one <time>: run-start header or hover gutter time.
     expect(html.split("<time").length - 1).toBe(4);
-    // Bubble system: peer paper bubbles left, my coral-tinted bubble
-    // right (flex-row-reverse), grape system separators.
-    expect(html).toContain("flex-row-reverse");
-    expect(html).toContain("bg-primary/10");
-    expect(html).toContain("bg-surface");
-    expect(html).toContain("rounded-bl-md");
-    expect(html).toContain("rounded-br-md");
+    // All authors share the same left-aligned message flow.
+    expect(html).not.toContain("flex-row-reverse");
+    expect(html).not.toContain("rounded-bl-md");
+    expect(html).not.toContain("rounded-br-md");
+    expect(html).toContain("hover:bg-surface-2");
   });
 
   it("starts a new run when the sender changes or the day changes", () => {
@@ -305,7 +303,7 @@ describe("ChatComposer", () => {
     );
     expect(html).toContain('aria-label="Message"');
     expect(html).toContain('aria-label="Send message"');
-    expect(html).toContain("Write a message");
+    expect(html).toContain('placeholder="Message…"');
   });
 
   it("disables send while the draft is empty", () => {

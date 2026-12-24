@@ -33,6 +33,7 @@ function main() {
   ensureDir(PUBLIC_DIR);
   writeFileSync(resolve(PUBLIC_DIR, "sample-profile.json"), JSON.stringify(profile));
   console.log(`[generate-sample-data] Wrote public/sample-profile.json`);
+  if (process.argv.includes("--profile-only")) return;
 
   console.log("[generate-sample-data] Building sample social...");
   const social = buildSampleSocial(now);

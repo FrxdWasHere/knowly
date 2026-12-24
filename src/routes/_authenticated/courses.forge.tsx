@@ -1,21 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  BookPlus,
-  Check,
-  ClipboardCopy,
-  Download,
-  FileJson,
-  Sparkles,
-  Wand2,
-} from "lucide-react";
+import { BookPlus, Check, ClipboardCopy, FileJson, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { IconSwap } from "@/components/ui/icon-swap";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
 
 import { AutoChoice } from "@/components/auto-choice";
@@ -33,7 +25,6 @@ import { TYPE_LABELS } from "@/lib/answers";
 import { createId } from "@/lib/id";
 import { buildCoursePrompt, estimateCourseQuestions } from "@/lib/course-prompt";
 import { openImportPanel } from "@/lib/import-panel";
-import { downloadOrShare } from "@/lib/download-or-share";
 import { questionTypes } from "@/lib/schema";
 import { useSmartMode } from "@/hooks/useSmartMode";
 import { useKnowly } from "@/store/knowly";
@@ -340,7 +331,7 @@ function CourseForgePage() {
       <div className="mb-6">
         <ForgeBaseFields base={base} setBase={setBase} source={forgeSource} />
       </div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className="grid gap-6 xl:grid-cols-2">
         <section className="panel space-y-5 p-6 sm:p-6">
           <div className="flex items-center gap-2">
             <Wand2 className="size-4 text-primary" />
@@ -710,72 +701,14 @@ function CourseForgePage() {
           )}
         </section>
 
-        <section className="panel flex min-h-[520px] flex-col overflow-hidden border-t-4 border-t-primary/50">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" aria-hidden />
-                <h2 className="font-display text-lg font-semibold">Your course instructions</h2>
-              </div>
-              <p className="mt-1 max-w-[52ch] text-xs leading-5 text-muted-foreground">
-                What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
-                it anywhere; you copy or download it for the AI you already use.
-              </p>
-              <div className="mt-2.5">
-                <PromptTransparency prompt={prompt} />
-              </div>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className={copied ? "anim-confirm" : undefined}
-              onClick={copyPrompt}
-              disabled={smartMode.isLoading || needsFileProcessing}
-            >
-              <IconSwap
-                active={copied}
-                on={<Check className="size-4" />}
-                off={<ClipboardCopy className="size-4" />}
-              />
-              {copied ? "Copied" : "Copy"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="min-h-11"
-              disabled={smartMode.isLoading || needsFileProcessing}
-              onClick={async () => {
-                const result = await downloadOrShare(
-                  new Blob([prompt], { type: "text/plain" }),
-                  "knowly-course-prompt.txt",
-                );
-                if (result !== "cancelled")
-                  toast.success(
-                    result === "shared"
-                      ? "Prompt file shared"
-                      : result === "downloaded"
-                        ? "Prompt file downloaded"
-                        : "Download requested — if no file saved, use Copy instead",
-                  );
-              }}
-            >
-              <Download className="size-4" aria-hidden /> Download .txt
-            </Button>
-          </div>
-          <pre className="dot-grid-soft min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words bg-surface-2/40 p-5 font-mono text-xs leading-6 text-muted-foreground sm:p-6">
-            {prompt}
-          </pre>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4 text-xs text-muted-foreground">
-            <span>Paste it into ChatGPT, Claude, Gemini or the AI you already use.</span>
-            <button
-              type="button"
-              onClick={() => openImportPanel({ kind: "course" })}
-              className="inline-flex items-center gap-1 font-medium text-primary"
-            >
-              Bring the course in <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-        </section>
+        <PromptStudioOutput
+          prompt={prompt}
+          fileName="knowly-course-prompt.txt"
+          outputFileName="knowly-course.json"
+          kind="course"
+          disabled={smartMode.isLoading || needsFileProcessing}
+          onCopy={() => void copyPrompt()}
+        />
       </div>
     </AppPage>
   );
@@ -788,25 +721,6 @@ function CourseForgePage() {
  * token figure is labelled a rough estimate. No generation happens
  * here; the learner copies or downloads the text for their own AI.
  */
-function PromptTransparency({ prompt }: { prompt: string }) {
-  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
-  const roughTokens = Math.ceil(prompt.length / 4);
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
-      <span className="chip font-mono tabular-nums">
-        {prompt.length.toLocaleString()} characters
-      </span>
-      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
-      <span
-        className="chip font-mono tabular-nums"
-        title="Rough estimate only — every model counts differently"
-      >
-        ~{roughTokens.toLocaleString()} tokens (rough)
-      </span>
-    </div>
-  );
-}
-
 function Counter({
   label,
   value,

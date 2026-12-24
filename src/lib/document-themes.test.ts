@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { EXAM_THEMES } from "@/lib/exam-print";
+import { EXAM_THEMES, paperThemeVars } from "@/lib/exam-print";
 import {
   DOCUMENT_THEME_DESIGNS,
   documentHighlightContrast,
@@ -16,7 +16,7 @@ describe("document theme designs", () => {
     expect(classic.bodyFont).toBe("var(--font-sans-family)"); // DM Sans
     expect(classic.headingFont).toBe("var(--font-display-family)"); // Space Grotesk
     expect(classic.screenPage).toBe("#fcf9f3"); // warm paper
-    expect(classic.paperPage).toBe("#fcf9f3");
+    expect(classic.paperPage).toBe("#ffffff");
     expect(classic.screenInk).toBe("#1b1610"); // espresso ink
     expect(classic.paperInk).toBe("#1b1610");
     expect(classic.calloutRadius).toBe("0"); // square corners
@@ -30,9 +30,16 @@ describe("document theme designs", () => {
     expect(style["--document-accent-2"]).toBe("#8a4ada"); // grape
     expect(style["--document-brand-lemon"]).toBe("#ffe66d");
     expect(style["--document-brand-stripe"]).toContain("var(--document-brand-lemon)");
-    expect(style["--document-rule-width"]).toBe("3px");
-    expect(style["--document-shadow"]).toBe("4px 4px 0 #1b1610");
+    expect(style["--document-rule-width"]).toBe("2px");
+    expect(style["--document-shadow"]).toBe("none");
+    expect(style.backgroundImage).toBe("none");
     expect(style["--document-mono-font"]).toBe("var(--font-mono-family)");
+  });
+
+  it("uses Knowly ink for classic prints unless a palette is selected", () => {
+    expect(paperThemeVars("classic", "theme", "#123456").accent).toBe("#c1282e");
+    const palette = EXAM_THEMES.find((theme) => theme.id === "classic")!;
+    expect(paperThemeVars("classic").accent).toBe(palette.accent);
   });
 
   it("every theme's paper accent and muted clear AA on paper", () => {
@@ -152,7 +159,7 @@ describe("document themes in a dark app (15 Dec 2026)", () => {
     const paper = documentThemeStyle("classic", "paper", undefined, {
       appDark: true,
     }) as unknown as Record<string, string>;
-    expect(paper["--document-page"]).toBe("#fcf9f3"); // classic warm paper
+    expect(paper["--document-page"]).toBe("#ffffff"); // print-safe paper
     expect(paper["--document-ink"]).toBe("#1b1610"); // espresso ink
   });
 });

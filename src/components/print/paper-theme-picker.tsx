@@ -83,7 +83,12 @@ export function PaperThemePicker({
               <span
                 aria-hidden
                 className="size-3 shrink-0 rounded-full border border-border transition-transform duration-(--motion-standard)"
-                style={{ backgroundColor: baseAccent || "#3b5bdb" }}
+                style={{
+                  backgroundColor:
+                    activeTheme.id === "classic"
+                      ? activeTheme.accent
+                      : baseAccent || activeTheme.accent,
+                }}
               />
               {baseLabel}
             </span>

@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Download, Eraser, Save, Wand2, Trash2, ExternalLink } from "lucide-react";
+import { Copy, Download, Eraser, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
 
 import { PageHeader } from "@/components/app-shell";
@@ -18,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TextArea as AstryxTextArea } from "@astryxdesign/core/TextArea";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Slider } from "@/components/ui/slider";
 import { useSmartMode } from "@/hooks/useSmartMode";
@@ -34,7 +34,7 @@ import {
   LEARNING_PURPOSE_META,
   LEARNING_STAGE_PURPOSES,
 } from "@/lib/learning-paths";
-import { downloadOrShare } from "@/lib/download-or-share";
+import { openImportPanel } from "@/lib/import-panel";
 import { useKnowly } from "@/store/knowly";
 import type { ActivityType, Difficulty, QuestionType, StagePurpose } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -338,9 +338,12 @@ function GeneratePage() {
         title="Prompt Studio · Deck"
         description="Choose what you want to create above, shape the brief, then copy the instructions into the AI you use. Bring the result back to Knowly."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={clear}>
               <Eraser /> Clear
+            </Button>
+            <Button variant="outline" onClick={() => openImportPanel({ kind: "deck" })}>
+              <Download /> Import a deck
             </Button>
             <Button onClick={copy}>
               <Copy /> Copy instructions
@@ -806,65 +809,13 @@ function GeneratePage() {
           </section>
         </div>
 
-        <section className="panel flex h-fit flex-col border-t-4 border-t-primary/50 p-6 xl:sticky xl:top-24">
-          <div className="mb-4">
-            <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
-              <Wand2 className="size-4 text-primary" aria-hidden /> Your instructions, ready to copy
-            </h2>
-            <p className="mt-1 max-w-[52ch] text-xs leading-5 text-muted-foreground">
-              What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
-              it anywhere; you copy or download it for the AI you already use.
-            </p>
-            <div className="mt-2.5">
-              <PromptTransparency prompt={prompt} />
-            </div>
-          </div>
-          <CodeBlock
-            code={prompt}
-            language="plaintext"
-            title="knowly-deck-prompt.txt"
-            hasCopyButton={false}
-            isWrapped
-            maxHeight="60vh"
-            width="100%"
-            size="sm"
-          />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={copy}>
-              <Copy /> Copy instructions
-            </Button>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                const result = await downloadOrShare(
-                  new Blob([prompt], { type: "text/plain" }),
-                  "knowly-deck-prompt.txt",
-                );
-                if (result !== "cancelled")
-                  toast.success(
-                    result === "shared"
-                      ? "Prompt file shared"
-                      : result === "downloaded"
-                        ? "Prompt file downloaded"
-                        : "Download requested — if no file saved, use Copy instead",
-                  );
-              }}
-            >
-              <Download /> Download .txt
-            </Button>
-            {[
-              { label: "ChatGPT", url: "https://chat.openai.com" },
-              { label: "Claude", url: "https://claude.ai" },
-              { label: "Gemini", url: "https://gemini.google.com" },
-            ].map((p) => (
-              <Button key={p.label} variant="outline" size="sm" asChild>
-                <a href={p.url} target="_blank" rel="noreferrer noopener">
-                  {p.label} <ExternalLink />
-                </a>
-              </Button>
-            ))}
-          </div>
-        </section>
+        <PromptStudioOutput
+          prompt={prompt}
+          fileName="knowly-deck-prompt.txt"
+          outputFileName="knowly-deck.json"
+          kind="deck"
+          onCopy={() => void copy()}
+        />
       </div>
     </div>
   );
@@ -877,21 +828,3 @@ function GeneratePage() {
  * token figure is labelled a rough estimate. No generation happens
  * here; the learner copies or downloads the text for their own AI.
  */
-function PromptTransparency({ prompt }: { prompt: string }) {
-  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
-  const roughTokens = Math.ceil(prompt.length / 4);
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
-      <span className="chip font-mono tabular-nums">
-        {prompt.length.toLocaleString()} characters
-      </span>
-      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
-      <span
-        className="chip font-mono tabular-nums"
-        title="Rough estimate only — every model counts differently"
-      >
-        ~{roughTokens.toLocaleString()} tokens (rough)
-      </span>
-    </div>
-  );
-}

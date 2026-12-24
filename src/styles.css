@@ -813,7 +813,91 @@
 }
 
 .dashboard-root > .bento-grid {
-  grid-auto-flow: row dense;
+  grid-auto-flow: row;
+  align-items: start;
+}
+
+/* The default dashboard groups widgets by purpose. Custom layouts retain
+   the editable grid and its saved spans. */
+.dashboard-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.dashboard-section {
+  container-type: inline-size;
+}
+
+.dashboard-section-heading {
+  margin-bottom: var(--space-4);
+}
+
+.dashboard-section-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.dashboard-section-grid > .dashboard-widget {
+  grid-column: auto;
+}
+
+.dashboard-community:not(:has(.dashboard-widget)) {
+  display: none;
+}
+
+.workspace .dashboard-widget.dashboard-featured {
+  border-inline-start: 4px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+
+.workspace .dashboard-featured .dashboard-widget-header svg {
+  color: var(--primary);
+}
+
+@container (min-width: 42rem) {
+  .dashboard-section-grid[data-section="today"][data-featured="true"][data-count="3"] {
+    grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-section-grid[data-section="today"][data-featured="true"][data-count="2"] {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+
+  .dashboard-section-grid[data-section="progress"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 60rem) {
+  .dashboard-section-grid[data-section="progress"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .dashboard-section-grid[data-section="progress"] > :is(
+    [data-dashboard-panel="activity"],
+    [data-dashboard-panel="weak"]
+  ) {
+    grid-column: span 2;
+  }
+}
+
+.dashboard-widget[data-dashboard-panel="launcher"] {
+  container-type: inline-size;
+}
+
+@container (min-width: 30rem) {
+  .dashboard-widget[data-dashboard-panel="launcher"] .launcher-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 52rem) {
+  .dashboard-widget[data-dashboard-panel="launcher"] .launcher-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @utility bento-cell {
@@ -1397,43 +1481,24 @@
   background-color: var(--surface-hover);
 }
 
-/* Dashboard widgets (Unslop): flat panel, one 3px block-colour rule.
-   No hue-gradient wash; dark panels still match the page background. */
+/* Dashboard surfaces keep the content hierarchy quiet and consistent. */
 .workspace .dashboard-hero {
-  position: relative;
-  overflow: hidden;
-  border-top: 3px solid var(--primary);
-}
-
-.workspace .dashboard-hero::after {
-  content: "";
-  position: absolute;
-  right: 1.25rem;
-  bottom: -2.5rem;
-  width: 8rem;
-  height: 8rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  opacity: 0.55;
-  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding-block: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
 }
 
 .workspace .dashboard-widget {
-  overflow: hidden;
   display: flex;
   min-height: 0;
   flex-direction: column;
+  overflow: hidden;
   border-color: var(--border);
-}
-
-/* Dark: the widget fill already matches the page exactly (no-box rule);
-   the side/bottom hairlines above would outline the invisible box, so
-   they go transparent. The 3px block-colour top rule stays — it is the
-   widget's identity, not a box outline. */
-.dark .workspace .dashboard-widget {
-  border-left-color: transparent;
-  border-right-color: transparent;
-  border-bottom-color: transparent;
 }
 
 .workspace .dashboard-widget-body {
@@ -1447,35 +1512,9 @@
 }
 
 .workspace .dashboard-widget-header {
-  min-height: 2.75rem;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 0.75rem;
+  min-height: 2rem;
 }
 
-.workspace .widget-coral {
-  background: var(--surface);
-  border-top: 3px solid var(--block-coral);
-}
-.workspace .widget-lemon {
-  background: var(--surface);
-  border-top: 3px solid var(--block-lemon);
-}
-.workspace .widget-grape {
-  background: var(--surface);
-  border-top: 3px solid var(--block-grape);
-}
-.workspace .widget-mint {
-  background: var(--surface);
-  border-top: 3px solid var(--block-mint);
-}
-.workspace .widget-sky {
-  background: var(--surface);
-  border-top: 3px solid var(--block-sky);
-}
-.workspace .widget-pink {
-  background: var(--surface);
-  border-top: 3px solid var(--block-pink);
-}
 .workspace :is(h1, h2, h3, h4) {
   letter-spacing: -0.02em;
 }
@@ -4752,48 +4791,6 @@ html {
   }
   .workspace main h2 {
     letter-spacing: -0.025em;
-  }
-
-  /* Dashboard masthead: an ink band in daylight. In dark it obeys
-     the no-box rule (page-matched fill, coral rule only). */
-  .workspace .dashboard-hero {
-    border-top: none;
-    border-left: 6px solid var(--primary);
-    padding: 1.25rem 1.5rem;
-  }
-  .workspace .dashboard-hero::after {
-    border-color: rgba(245, 240, 230, 0.25);
-  }
-  :root:not(.dark) .workspace .dashboard-hero {
-    background: var(--foreground);
-    color: var(--background);
-  }
-  /* Astryx heading colour would keep the masthead title ink-on-ink;
-     the hero title follows the band in both modes. */
-  :root:not(.dark) .workspace .dashboard-hero h1 {
-    color: var(--background);
-  }
-  .dark .workspace .dashboard-hero h1 {
-    color: var(--foreground);
-  }
-  :root:not(.dark) .workspace .dashboard-hero .eyebrow {
-    color: var(--block-lemon);
-  }
-  :root:not(.dark) .workspace .dashboard-hero .text-muted-foreground {
-    color: rgba(250, 247, 240, 0.72);
-  }
-  .dark .workspace .dashboard-hero {
-    background: var(--background);
-    border-left-color: var(--primary);
-  }
-  .workspace .dashboard-widget {
-    border-top-width: 4px;
-  }
-  .workspace .dashboard-widget-header {
-    border-bottom: 1.5px solid var(--edge);
-  }
-  .dark .workspace .dashboard-widget-header {
-    border-bottom-color: var(--border);
   }
 
   /* Sticky jump nav (settings sections, print studios): an index

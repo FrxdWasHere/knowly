@@ -21,6 +21,8 @@ import {
   CalendarDays,
   Layers,
   GripVertical,
+  Settings2,
+  Check,
 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
 import { PageHeader } from "@/components/app-shell";
@@ -51,7 +53,8 @@ import {
 } from "@/lib/dashboard-launcher";
 import { collectDue } from "@/lib/srs";
 import { useKnowly } from "@/store/knowly";
-import { useAvatarUrl } from "@/lib/use-avatar-url";
+import { useAuth } from "@/store/auth-context";
+import { DashboardSections } from "@/components/dashboard/dashboard-sections";
 import { useDashboardHeightSteps } from "@/hooks/use-dashboard-height-steps";
 import { toast } from "sonner";
 import { currentStreak, levelFromXp, ACHIEVEMENTS } from "@/lib/gamification";
@@ -116,19 +119,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   ),
 });
 
-/** Unslop: headline widgets are flat panels with one 3px block-colour
- * rule (styles.css .widget-*), never a hue-gradient wash. */
-const BLOCK_TONES = {
-  coral: "widget-coral",
-  lemon: "widget-lemon",
-  grape: "widget-grape",
-  mint: "widget-mint",
-  sky: "widget-sky",
-  pink: "widget-pink",
-} as const;
-
-type BlockTone = keyof typeof BLOCK_TONES;
-
 /** Human-readable names for the dashboard panels (hide toasts, drag/resize labels). */
 const PANEL_TITLES: Record<string, string> = {
   launcher: "Launcher",
@@ -161,9 +151,9 @@ function Widget({
   children,
   className,
   onHide,
-  tone,
   chrome,
   actions,
+  featured = false,
 }: {
   id: string;
   title: string;
@@ -171,14 +161,14 @@ function Widget({
   children: ReactNode;
   className?: string;
   onHide: (id: string) => void;
-  /** Flat panel + 3px block rule (KPI widgets). */
-  tone?: BlockTone;
   /** Grid position, width and drag/resize handles from the dashboard layout. */
   chrome: DashboardPanelChrome;
   /** Extra header controls (e.g. the launcher's Customise button). */
   actions?: ReactNode;
+  featured?: boolean;
 }) {
-  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps);
+  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps, Boolean(chrome.editing));
+  const Title = chrome.sectioned ? "h3" : "h2";
   return (
     <section
       ref={ref}
@@ -186,13 +176,13 @@ function Widget({
       data-dashboard-height-steps={heightSteps}
       style={
         {
-          order: chrome.order,
+          order: chrome.sectioned ? undefined : chrome.order,
           height: chrome.heightSteps === undefined ? undefined : `${chrome.heightSteps * 24}px`,
         } as React.CSSProperties
       }
       className={cn(
-        "dashboard-widget panel group relative min-w-0 p-4 transition-shadow",
-        tone && BLOCK_TONES[tone],
+        "dashboard-widget group relative min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5",
+        featured && chrome.sectioned && "dashboard-featured",
         chrome.spanClass,
         chrome.heightSteps !== undefined && "dashboard-widget-resizable",
         // While dragging, the panel lets the pointer see through it so
@@ -204,57 +194,59 @@ function Widget({
     >
       <div className="dashboard-widget-header mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            {...chrome.gripProps}
-            className={cn(
-              "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-            )}
-          >
-            <GripVertical className="size-4" />
-          </button>
-          <h2 className="eyebrow flex min-w-0 items-center gap-2.5">
-            <span className="icon-tile size-8 bg-primary/10 text-primary">
-              <Icon className="size-4" aria-hidden />
-            </span>
+          {chrome.editing && (
+            <button
+              type="button"
+              {...chrome.gripProps}
+              className={cn(
+                "hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing ",
+              )}
+            >
+              <GripVertical className="size-4" />
+            </button>
+          )}
+          <Title className="flex min-w-0 items-center gap-2 font-display text-base font-semibold tracking-tight text-foreground">
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="leading-tight">{title}</span>
-          </h2>
+          </Title>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {actions}
-          {chrome.manualSize && (
+          {chrome.editing && chrome.manualSize && (
             <Tooltip label="Reset to auto size">
               <button
                 type="button"
                 aria-label={`Reset ${title} to auto size`}
                 onClick={chrome.onResetSize}
                 className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground ",
                 )}
               >
                 <RotateCcw className="size-3.5" />
               </button>
             </Tooltip>
           )}
-          <Tooltip label={`Hide ${title}`}>
-            <button
-              aria-label={`Hide ${title} widget`}
-              onClick={() => onHide(id)}
-              className={cn(
-                "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-              )}
-            >
-              <EyeOff className="size-3.5" />
-            </button>
-          </Tooltip>
+          {chrome.editing && (
+            <Tooltip label={`Hide ${title}`}>
+              <button
+                aria-label={`Hide ${title} widget`}
+                onClick={() => onHide(id)}
+                className={cn(
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground ",
+                )}
+              >
+                <EyeOff className="size-3.5" />
+              </button>
+            </Tooltip>
+          )}
         </div>
       </div>
       <section className="dashboard-widget-body">{children}</section>
-      {chrome.resizeProps && (
+      {chrome.editing && chrome.resizeProps && (
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-surface-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground hover:bg-surface-2 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>
@@ -281,6 +273,7 @@ function greeting() {
 
 function Dashboard() {
   const { state, updateSettings } = useKnowly();
+  const { user } = useAuth();
   const {
     decks,
     courses,
@@ -297,7 +290,6 @@ function Dashboard() {
     history,
     settings,
   } = state;
-  const avatarUrl = useAvatarUrl(settings.avatarImage);
   // Notebooks live in IndexedDB, not AppState, so they load async. Until
   // that load resolves we do not know whether the library is truly empty.
   const [notebooks, setNotebooks] = useState<NotebookMeta[] | null>(null);
@@ -358,6 +350,7 @@ function Dashboard() {
     previewOrderRef.current = next;
     setPreviewOrder(next);
   };
+  const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [dragId, setDragId] = useState<DashboardPanelId | null>(null);
   const [previewSpans, setPreviewSpans] = useState<Partial<
     Record<DashboardPanelId, number>
@@ -565,6 +558,8 @@ function Dashboard() {
       manualWidth || resolved.manualHeights.has(id) || previewHeights?.[id] !== undefined;
     return {
       order: displayOrder.indexOf(id),
+      editing: isEditingLayout,
+      sectioned: !isEditingLayout && !hasCustomLayout,
       spanClass: panelSpanClass(id, span, manualWidth),
       heightSteps: height,
       dragging: dragId === id,
@@ -679,7 +674,7 @@ function Dashboard() {
   });
   const launcherIcons = resolveLauncherIcons(customLauncherApps, rankedLauncherIcons);
 
-  if (!hasContent) {
+  if (!hasContent && ((!state.onboardingComplete && !user) || notesLoading)) {
     if (notesLoading) {
       return (
         <div className="mx-auto max-w-3xl" aria-busy="true">
@@ -714,747 +709,767 @@ function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <header className="dashboard-hero panel anim-fade-up mb-4 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="shrink-0">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt="Your avatar"
-                className="size-11 rounded-xl border border-border object-cover shadow-sheet sm:size-12"
-              />
-            ) : (
-              <span className="icon-tile size-11 bg-primary/10 text-xl text-primary sm:size-12 sm:text-2xl">
-                {settings.avatarEmoji || "🌊"}
-              </span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="eyebrow mb-1">{hello}</p>
-            <h1 className="break-words font-display text-3xl font-bold leading-[0.98] tracking-[-0.04em] sm:text-4xl">
-              {todayTitle}
-            </h1>
-            {(() => {
-              const desc = [
-                contextLine,
-                settings.studyReason ? `Studying for ${settings.studyReason.toLowerCase()}` : "",
-                goalMet
-                  ? `Daily goal of ${settings.dailyGoal} done — nice work.`
-                  : `${Math.max(0, settings.dailyGoal - todayCount)} questions to hit today's goal.`,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <p className="mt-1.5 max-w-2xl text-xs leading-5 text-muted-foreground">{desc}</p>
-              );
-            })()}
-          </div>
-        </div>
-        {(() => {
-          const actionNode =
-            hidden.length || hasCustomLayout || hasCustomLauncher ? (
+      <header className="dashboard-hero anim-fade-up">
+        <section className="min-w-0 flex-1 basis-80">
+          <h1 className="break-words font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-base text-muted-foreground">
+            {[hello, contextLine].filter(Boolean).join(" · ")}
+          </p>
+        </section>
+        <section
+          aria-label="Dashboard actions"
+          className="flex min-w-0 flex-wrap items-center gap-3"
+        >
+          <time className="text-sm text-muted-foreground">{todayTitle}</time>
+          {isEditingLayout ? (
+            <>
               <Button variant="outline" size="sm" onClick={resetLayout}>
                 <RotateCcw /> Reset layout
               </Button>
-            ) : dueNow ? (
-              <Button className="press" asChild>
-                <Link to="/review">
-                  <Brain /> Review {dueNow} due
-                </Link>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setIsEditingLayout(false);
+                  setLauncherDraft(null);
+                }}
+              >
+                <Check /> Done
               </Button>
-            ) : target?.kind === "deck" ? (
-              <Button className="press" asChild>
-                <Link
-                  to="/study/$deckId"
-                  params={{ deckId: target.deckId }}
-                  search={{ part: undefined, stageId: target.stageId, activityId: undefined }}
-                >
-                  <Play /> Study
-                </Link>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setIsEditingLayout(true)}>
+                <Settings2 /> Customize
               </Button>
-            ) : target?.kind === "course" ? (
-              <Button className="press" asChild>
-                <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
-                  <GraduationCap /> Open course
-                </Link>
-              </Button>
-            ) : target?.kind === "module" ? (
-              <Button className="press" asChild>
-                <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
-                  <Layers /> Open module
-                </Link>
-              </Button>
-            ) : null;
-          return actionNode ? (
-            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-[40%] lg:justify-end">
-              {actionNode}
-            </div>
-          ) : null;
-        })()}
+              {dueNow > 0 && !show("due") ? (
+                <Button asChild>
+                  <Link to="/review">
+                    <Brain /> Review {dueNow} due
+                  </Link>
+                </Button>
+              ) : !show("continue") && target?.kind === "deck" ? (
+                <Button asChild>
+                  <Link
+                    to="/study/$deckId"
+                    params={{ deckId: target.deckId }}
+                    search={{ part: undefined, stageId: target.stageId, activityId: undefined }}
+                  >
+                    <Play /> Study
+                  </Link>
+                </Button>
+              ) : !show("continue") && target?.kind === "course" ? (
+                <Button asChild>
+                  <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
+                    <GraduationCap /> Open course
+                  </Link>
+                </Button>
+              ) : !show("continue") && target?.kind === "module" ? (
+                <Button asChild>
+                  <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
+                    <Layers /> Open module
+                  </Link>
+                </Button>
+              ) : null}
+            </>
+          )}
+        </section>
       </header>
+      {isEditingLayout && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Drag widgets to reorder them or hide them with the eye control. On wider screens, use the
+          corner handle to resize them.
+        </p>
+      )}
 
-      <div ref={gridRef} className="bento-grid md:grid-cols-2 xl:grid-cols-12 stagger">
-        {show("launcher") && (
-          <Widget
-            id="launcher"
-            title="Launcher"
-            icon={LayoutGrid}
-            onHide={hide}
-            chrome={chromeFor("launcher")}
+      <div
+        ref={gridRef}
+        data-layout={!isEditingLayout && !hasCustomLayout ? "sectioned" : "custom"}
+        className={
+          !isEditingLayout && !hasCustomLayout
+            ? "dashboard-sections"
+            : "bento-grid md:grid-cols-2 xl:grid-cols-12"
+        }
+      >
+        <DashboardSections
+          isCustom={isEditingLayout || hasCustomLayout}
+          featuredId={dueNow > 0 && show("due") ? "due" : "continue"}
+          community={<DashboardSocialCards show={show} hide={hide} chromeFor={chromeFor} />}
+        >
+          {show("launcher") && (
+            <Widget
+              id="launcher"
+              title="Quick launch"
+              icon={LayoutGrid}
+              onHide={hide}
+              chrome={chromeFor("launcher")}
 
-            actions={
-              launcherDraft === null ? (
-                <button
-                  type="button"
-                  aria-label="Customise launcher apps"
-                  title="Customise launcher apps"
-                  onClick={openLauncherEditor}
-                  className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
-                >
-                  <Pencil className="size-3.5" aria-hidden /> Customise
-                </button>
-              ) : undefined
-            }
-          >
-            {launcherDraft === null ? (
-              <LauncherGrid icons={launcherIcons} dueCount={dueNow} />
-            ) : (
-              <LauncherEditor
-                selected={launcherIconsForSelection(launcherDraft)}
-                available={DEFAULT_LAUNCHER.filter((d) => !launcherDraft.includes(d.id))}
-                onMove={(id, direction) =>
-                  setLauncherDraft((prev) => (prev ? moveLauncherApp(prev, id, direction) : prev))
-                }
-                onRemove={(id) =>
-                  setLauncherDraft((prev) => (prev ? removeLauncherApp(prev, id) : prev))
-                }
-                onAdd={(id) => setLauncherDraft((prev) => (prev ? addLauncherApp(prev, id) : prev))}
-                onDone={saveLauncherEditor}
-                onReset={resetLauncherApps}
-                onCancel={() => setLauncherDraft(null)}
+              actions={
+                isEditingLayout && launcherDraft === null ? (
+                  <button
+                    type="button"
+                    aria-label="Customise launcher apps"
+                    title="Customise launcher apps"
+                    onClick={openLauncherEditor}
+                    className="press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground "
+                  >
+                    <Pencil className="size-3.5" aria-hidden /> Customise
+                  </button>
+                ) : undefined
+              }
+            >
+              {launcherDraft === null ? (
+                <LauncherGrid icons={launcherIcons} dueCount={dueNow} />
+              ) : (
+                <LauncherEditor
+                  selected={launcherIconsForSelection(launcherDraft)}
+                  available={DEFAULT_LAUNCHER.filter((d) => !launcherDraft.includes(d.id))}
+                  onMove={(id, direction) =>
+                    setLauncherDraft((prev) => (prev ? moveLauncherApp(prev, id, direction) : prev))
+                  }
+                  onRemove={(id) =>
+                    setLauncherDraft((prev) => (prev ? removeLauncherApp(prev, id) : prev))
+                  }
+                  onAdd={(id) =>
+                    setLauncherDraft((prev) => (prev ? addLauncherApp(prev, id) : prev))
+                  }
+                  onDone={saveLauncherEditor}
+                  onReset={resetLauncherApps}
+                  onCancel={() => setLauncherDraft(null)}
+                />
+              )}
+            </Widget>
+          )}
+
+          {show("srs") && decks.length > 0 && (
+            <Widget
+              id="srs"
+              title="Review schedule"
+              icon={Brain}
+              onHide={hide}
+              chrome={chromeFor("srs")}
+            >
+              <SrsDashboardWidget
+                decks={decks}
+                dailyNewCardCap={state.settings.srs.dailyNewCardCap}
+                compact
               />
-            )}
-          </Widget>
-        )}
+            </Widget>
+          )}
 
-        {show("srs") && decks.length > 0 && (
-          <Widget
-            id="srs"
-            title="Review schedule"
-            icon={Brain}
-            onHide={hide}
-            chrome={chromeFor("srs")}
-          >
-            <SrsDashboardWidget
-              decks={decks}
-              dailyNewCardCap={state.settings.srs.dailyNewCardCap}
-              compact
-            />
-          </Widget>
-        )}
+          {show("exam-readiness") && decks.length > 0 && (
+            <Widget
+              id="exam-readiness"
+              title="Exam readiness"
+              icon={CalendarDays}
+              onHide={hide}
+              chrome={chromeFor("exam-readiness")}
+            >
+              <ExamReadinessPanel decks={decks} />
+            </Widget>
+          )}
 
-        {show("exam-readiness") && decks.length > 0 && (
-          <Widget
-            id="exam-readiness"
-            title="Exam readiness"
-            icon={CalendarDays}
-            onHide={hide}
-            chrome={chromeFor("exam-readiness")}
-          >
-            <ExamReadinessPanel decks={decks} />
-          </Widget>
-        )}
-
-        {show("continue") && target && (
-          <Widget
-            id="continue"
-            title="Continue studying"
-            icon={Play}
-            onHide={hide}
-            chrome={chromeFor("continue")}
-          >
-            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="min-w-0">
-                <p className="truncate font-display text-xl font-semibold tracking-tight">
-                  {target.title}
-                </p>
-                <p className="mt-1 truncate text-sm text-muted-foreground">{target.subtitle}</p>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {target.kind === "deck" ? (
-                  <>
-                    <Button asChild className="min-h-[44px] press">
-                      <Link
-                        to="/study/$deckId"
-                        params={{ deckId: target.deckId }}
-                        search={{
-                          part: undefined,
-                          stageId: target.stageId,
-                          activityId: undefined,
-                        }}
+          {show("continue") && target && (
+            <Widget
+              id="continue"
+              featured={dueNow === 0 || !show("due")}
+              title="Continue studying"
+              icon={Play}
+              onHide={hide}
+              chrome={chromeFor("continue")}
+            >
+              <div className="flex flex-col items-start gap-4">
+                <div className="min-w-0">
+                  <p className="break-words font-display text-2xl font-semibold tracking-tight text-foreground">
+                    {target.title}
+                  </p>
+                  <p className="mt-1 truncate text-sm text-muted-foreground">{target.subtitle}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {target.kind === "deck" ? (
+                    <>
+                      <Button
+                        asChild
+                        variant={dueNow > 0 && show("due") ? "secondary" : "default"}
+                        className="min-h-11"
                       >
-                        Study
+                        <Link
+                          to="/study/$deckId"
+                          params={{ deckId: target.deckId }}
+                          search={{
+                            part: undefined,
+                            stageId: target.stageId,
+                            activityId: undefined,
+                          }}
+                        >
+                          Study
+                        </Link>
+                      </Button>
+                      <Button variant="outline" asChild className="min-h-[44px] press">
+                        <Link to="/quiz">Quiz</Link>
+                      </Button>
+                    </>
+                  ) : target.kind === "course" ? (
+                    <Button
+                      asChild
+                      variant={dueNow > 0 && show("due") ? "secondary" : "default"}
+                      className="min-h-11"
+                    >
+                      <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
+                        Open course
                       </Link>
                     </Button>
-                    <Button variant="outline" asChild className="min-h-[44px] press">
-                      <Link to="/quiz">Quiz</Link>
-                    </Button>
-                  </>
-                ) : target.kind === "course" ? (
-                  <Button asChild className="min-h-[44px] press">
-                    <Link to="/courses/$courseId" params={{ courseId: target.courseId }}>
-                      Open course
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button asChild className="min-h-[44px] press">
-                    <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
-                      Open module
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            </div>
-            {target.progress && settings.showProgressBars && (
-              <Progress
-                className="mt-4"
-                value={target.progress.done}
-                max={Math.max(1, target.progress.total)}
-                aria-label="Target progress"
-              />
-            )}
-          </Widget>
-        )}
-
-        {show("goal") && (
-          <Widget
-            id="goal"
-            title="Today's goal"
-            icon={Target}
-            onHide={hide}
-            chrome={chromeFor("goal")}
-            className="widget-sky"
-            tone="sky"
-          >
-            <div>
-              <div className="min-w-0">
-                <p className="kpi-value whitespace-nowrap text-4xl">
-                  {todayCount}
-                  <span className="text-base font-semibold text-muted-foreground">
-                    {" "}
-                    / {settings.dailyGoal}
-                  </span>
-                </p>
-                <p className="mt-1 text-sm font-bold text-primary">
-                  {Math.round(goalPct)}% of today's goal
-                </p>
-                {settings.showProgressBars && (
-                  <Progress
-                    className="mt-2"
-                    value={todayCount}
-                    max={Math.max(1, settings.dailyGoal)}
-                    aria-label={`Today's goal: ${todayCount} of ${settings.dailyGoal} questions answered`}
-                  />
-                )}
-                <p
-                  className={cn(
-                    "mt-1.5 text-sm font-semibold",
-                    goalMet ? "text-success" : "text-muted-foreground",
-                  )}
-                >
-                  {goalMet
-                    ? "Goal reached today"
-                    : `${settings.dailyGoal - todayCount} more question${settings.dailyGoal - todayCount === 1 ? "" : "s"} to go`}
-                </p>
-              </div>
-            </div>
-          </Widget>
-        )}
-
-        {show("subjects") && rows.length > 0 && (
-          <Widget
-            id="subjects"
-            title="Your subjects"
-            icon={BookOpen}
-            onHide={hide}
-            chrome={chromeFor("subjects")}
-          >
-            <div className="grid gap-2">
-              {rows.map((s) => {
-                const bar = subjectRowProgress(s);
-                return (
-                  <Link
-                    key={s.subject}
-                    to="/decks"
-                    search={{ q: s.subject }}
-                    className="panel-quiet block-hover press p-4"
-                  >
-                    <p className="font-display text-base font-semibold">{s.subject}</p>
-                    <p className="mt-1 text-xs font-medium text-muted-foreground">
-                      {subjectRowLabel(s)}
-                    </p>
-                    {settings.showProgressBars && bar && (
-                      <Progress
-                        className="mt-3"
-                        value={bar.done}
-                        max={bar.total}
-                        aria-label={`${s.subject} progress`}
-                      />
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          </Widget>
-        )}
-
-        {show("level") && (
-          <Widget
-            id="level"
-            title="Level & XP"
-            icon={Zap}
-            onHide={hide}
-            chrome={chromeFor("level")}
-            className="widget-grape"
-            tone="grape"
-          >
-            <div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="kpi-value whitespace-nowrap text-4xl">Lv {level}</span>
-                  <span className="chip tabular-nums">
-                    {intoLevel}/{needed} XP
-                  </span>
-                </div>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  {progress.lifetimeXp.toLocaleString()} lifetime XP
-                </p>
-              </div>
-            </div>
-          </Widget>
-        )}
-
-        {show("streak") && (
-          <Widget
-            id="streak"
-            title="Study streak"
-            icon={Flame}
-            onHide={hide}
-            chrome={chromeFor("streak")}
-            className="widget-coral"
-            tone="coral"
-          >
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <p className="kpi-value text-4xl">
-                {currentStreak(progress)}
-                <span className="text-base font-semibold text-muted-foreground"> days</span>
-              </p>
-              <span className="chip tabular-nums">Longest {progress.longestStreak}</span>
-            </div>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              {formatDuration(progress.studyTimeMs)} studied in total
-            </p>
-            <StudyWeekBars dayCounts={progress.studyDays} className="mt-4" />
-            <StudyHeatmap dayCounts={progress.studyDays} weeks={16} className="mt-4" />
-          </Widget>
-        )}
-
-        {show("due") && decks.length > 0 && (
-          <Widget
-            id="due"
-            title="Cards due"
-            icon={Clock}
-            onHide={hide}
-            chrome={chromeFor("due")}
-            className="widget-lemon"
-            tone="lemon"
-          >
-            <div>
-              <div className="min-w-0">
-                <p className="kpi-value whitespace-nowrap text-4xl text-primary">
-                  {dueNow} <span className="text-base font-semibold">due</span>
-                </p>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  {unmastered} still unmastered · {accuracy}% lifetime accuracy
-                </p>
-              </div>
-            </div>
-            {dueNow > 0 && (
-              <Link
-                to="/review"
-                className="press mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
-              >
-                Start review →
-              </Link>
-            )}
-          </Widget>
-        )}
-
-        {show("activity") && (
-          <Widget
-            id="activity"
-            title="Recent activity"
-            icon={BarChart3}
-            onHide={hide}
-            chrome={chromeFor("activity")}
-          >
-            {history.length ? (
-              <>
-                {history.filter((h) => h.answered > 0).length >= 2 && (
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Accuracy, last {Math.min(12, history.filter((h) => h.answered > 0).length)}{" "}
-                      sessions
-                    </p>
-                    <Sparkline
-                      label={`Session accuracy trend across your last ${Math.min(12, history.filter((h) => h.answered > 0).length)} sessions`}
-                      values={history
-                        .filter((h) => h.answered > 0)
-                        .slice(0, 12)
-                        .reverse()
-                        .map((h) => Math.round((h.correct / h.answered) * 100))}
-                    />
-                  </div>
-                )}
-                <ul className="space-y-2">
-                  {history.slice(0, 5).map((h) => (
-                    <li
-                      key={h.id}
-                      className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
+                  ) : (
+                    <Button
+                      asChild
+                      variant={dueNow > 0 && show("due") ? "secondary" : "default"}
+                      className="min-h-11"
                     >
-                      <span className="truncate">
-                        <span className="font-semibold capitalize">{h.mode}</span> ·{" "}
-                        {h.deckTitles.join(", ") || "Mixed"}
+                      <Link to="/modules/$moduleId" params={{ moduleId: target.moduleId }}>
+                        Open module
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {target.progress && settings.showProgressBars && (
+                <Progress
+                  className="mt-4"
+                  value={target.progress.done}
+                  max={Math.max(1, target.progress.total)}
+                  aria-label="Target progress"
+                />
+              )}
+            </Widget>
+          )}
+
+          {show("goal") && (
+            <Widget
+              id="goal"
+              title="Today's goal"
+              icon={Target}
+              onHide={hide}
+              chrome={chromeFor("goal")}
+            >
+              <div>
+                <div className="min-w-0">
+                  <p className="kpi-value whitespace-nowrap text-3xl">
+                    {todayCount}
+                    <span className="text-base font-semibold text-muted-foreground">
+                      {" "}
+                      / {settings.dailyGoal}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-muted-foreground">
+                    {Math.round(goalPct)}% of today's goal
+                  </p>
+                  {settings.showProgressBars && (
+                    <Progress
+                      className="mt-2"
+                      value={todayCount}
+                      max={Math.max(1, settings.dailyGoal)}
+                      aria-label={`Today's goal: ${todayCount} of ${settings.dailyGoal} questions answered`}
+                    />
+                  )}
+                  <p
+                    className={cn(
+                      "mt-1.5 text-sm",
+                      goalMet ? "text-success" : "text-muted-foreground",
+                    )}
+                  >
+                    {goalMet
+                      ? "Goal reached today"
+                      : `${settings.dailyGoal - todayCount} more question${settings.dailyGoal - todayCount === 1 ? "" : "s"} to go`}
+                  </p>
+                </div>
+              </div>
+            </Widget>
+          )}
+
+          {show("subjects") && rows.length > 0 && (
+            <Widget
+              id="subjects"
+              title="Your subjects"
+              icon={BookOpen}
+              onHide={hide}
+              chrome={chromeFor("subjects")}
+            >
+              <div className="grid gap-2">
+                {rows.map((s) => {
+                  const bar = subjectRowProgress(s);
+                  return (
+                    <Link
+                      key={s.subject}
+                      to="/decks"
+                      search={{ q: s.subject }}
+                      className="border-b border-border py-3 transition-colors last:border-b-0 hover:text-primary"
+                    >
+                      <p className="font-display text-base font-semibold">{s.subject}</p>
+                      <p className="mt-1 text-xs font-medium text-muted-foreground">
+                        {subjectRowLabel(s)}
+                      </p>
+                      {settings.showProgressBars && bar && (
+                        <Progress
+                          className="mt-3"
+                          value={bar.done}
+                          max={bar.total}
+                          aria-label={`${s.subject} progress`}
+                        />
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </Widget>
+          )}
+
+          {show("level") && (
+            <Widget
+              id="level"
+              title="Level & XP"
+              icon={Zap}
+              onHide={hide}
+              chrome={chromeFor("level")}
+            >
+              <div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="kpi-value whitespace-nowrap text-3xl">Lv {level}</span>
+                    <span className="chip tabular-nums">
+                      {intoLevel}/{needed} XP
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
+                    {progress.lifetimeXp.toLocaleString()} lifetime XP
+                  </p>
+                </div>
+              </div>
+            </Widget>
+          )}
+
+          {show("streak") && (
+            <Widget
+              id="streak"
+              title="Study streak"
+              icon={Flame}
+              onHide={hide}
+              chrome={chromeFor("streak")}
+            >
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <p className="kpi-value text-3xl">
+                  {currentStreak(progress)}
+                  <span className="text-base font-semibold text-muted-foreground"> days</span>
+                </p>
+                <span className="chip tabular-nums">Longest {progress.longestStreak}</span>
+              </div>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {formatDuration(progress.studyTimeMs)} studied in total
+              </p>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-semibold text-primary">
+                  Study history
+                </summary>
+                <StudyWeekBars dayCounts={progress.studyDays} className="mt-3" />
+                <StudyHeatmap dayCounts={progress.studyDays} weeks={16} className="mt-3" />
+              </details>
+            </Widget>
+          )}
+
+          {show("due") && decks.length > 0 && (
+            <Widget
+              id="due"
+              title="Cards due"
+              icon={Clock}
+              onHide={hide}
+              chrome={chromeFor("due")}
+              featured={dueNow > 0}
+            >
+              <div>
+                <div className="min-w-0">
+                  <p className="kpi-value whitespace-nowrap text-3xl text-foreground">
+                    {dueNow} <span className="text-base font-semibold">due</span>
+                  </p>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
+                    {unmastered} still unmastered · {accuracy}% lifetime accuracy
+                  </p>
+                </div>
+              </div>
+              {dueNow > 0 && (
+                <Button asChild size="sm" className="mt-3">
+                  <Link to="/review">
+                    <Brain /> Start review
+                  </Link>
+                </Button>
+              )}
+            </Widget>
+          )}
+
+          {show("activity") && (
+            <Widget
+              id="activity"
+              title="Recent activity"
+              icon={BarChart3}
+              onHide={hide}
+              chrome={chromeFor("activity")}
+            >
+              {history.length ? (
+                <>
+                  {history.filter((h) => h.answered > 0).length >= 2 && (
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Accuracy, last {Math.min(12, history.filter((h) => h.answered > 0).length)}{" "}
+                        sessions
+                      </p>
+                      <Sparkline
+                        label={`Session accuracy trend across your last ${Math.min(12, history.filter((h) => h.answered > 0).length)} sessions`}
+                        values={history
+                          .filter((h) => h.answered > 0)
+                          .slice(0, 12)
+                          .reverse()
+                          .map((h) => Math.round((h.correct / h.answered) * 100))}
+                      />
+                    </div>
+                  )}
+                  <ul className="space-y-2">
+                    {history.slice(0, 5).map((h) => (
+                      <li
+                        key={h.id}
+                        className="flex min-h-11 items-center justify-between gap-3 border-b border-border py-2.5 text-sm transition-colors last:border-b-0 hover:text-primary"
+                      >
+                        <span className="truncate">
+                          <span className="font-semibold capitalize">{h.mode}</span> ·{" "}
+                          {h.deckTitles.join(", ") || "Mixed"}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {h.correct}/{h.answered} · +{h.xpEarned} XP
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={BarChart3}
+                  title="No sessions yet"
+                  description="Finish a study session or quiz and it will show up here."
+                />
+              )}
+            </Widget>
+          )}
+
+          {show("weak") && (
+            <Widget
+              id="weak"
+              title="Weak topics"
+              icon={TrendingDown}
+              onHide={hide}
+              chrome={chromeFor("weak")}
+            >
+              {weak.length ? (
+                <ul className="space-y-2 text-sm">
+                  {weak.map((w) => (
+                    <li
+                      key={w.concept}
+                      className="panel-quiet flex min-h-11 items-center justify-between gap-2 px-3.5 py-2"
+                    >
+                      <span className="min-w-0 break-words">
+                        <MathText text={w.concept} />
                       </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {h.correct}/{h.answered} · +{h.xpEarned} XP
+                      <span className="chip shrink-0 border-destructive/30 bg-destructive/10 font-mono text-destructive">
+                        {Math.round(w.acc * 100)}%
                       </span>
                     </li>
                   ))}
                 </ul>
-              </>
-            ) : (
-              <EmptyState
-                compact
-                icon={BarChart3}
-                title="No sessions yet"
-                description="Finish a study session or quiz and it will show up here."
-              />
-            )}
-          </Widget>
-        )}
+              ) : (
+                <EmptyState
+                  compact
+                  icon={TrendingDown}
+                  title="No weak topics yet"
+                  description="Answer more questions and the concepts that need work will surface here."
+                />
+              )}
+            </Widget>
+          )}
 
-        {show("weak") && (
-          <Widget
-            id="weak"
-            title="Weak topics"
-            icon={TrendingDown}
-            onHide={hide}
-            chrome={chromeFor("weak")}
-            className="widget-pink"
-          >
-            {weak.length ? (
-              <ul className="space-y-2 text-sm">
-                {weak.map((w) => (
-                  <li
-                    key={w.concept}
-                    className="panel-quiet flex min-h-11 items-center justify-between gap-2 px-3.5 py-2"
-                  >
-                    <span className="min-w-0 break-words">
-                      <MathText text={w.concept} />
-                    </span>
-                    <span className="chip shrink-0 border-destructive/30 bg-destructive/10 font-mono text-destructive">
-                      {Math.round(w.acc * 100)}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState
-                compact
-                icon={TrendingDown}
-                title="No weak topics yet"
-                description="Answer more questions and the concepts that need work will surface here."
-              />
-            )}
-          </Widget>
-        )}
-
-        <DashboardSocialCards show={show} hide={hide} chromeFor={chromeFor} />
-
-        {show("decks") && decks.length > 0 && (
-          <Widget
-            id="decks"
-            title="Recent decks"
-            icon={Library}
-            onHide={hide}
-            chrome={chromeFor("decks")}
-          >
-            <div className="grid gap-2">
-              {[...decks]
-                .sort((a, b) => (b.lastStudiedAt ?? b.createdAt) - (a.lastStudiedAt ?? a.createdAt))
-                .slice(0, 4)
-                .map((d) => (
-                  <Link
-                    key={d.id}
-                    to="/decks/$deckId"
-                    params={{ deckId: d.id }}
-                    className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
-                  >
-                    <span
-                      className="icon-tile size-10 shrink-0 border border-border"
-                      style={{ background: d.color }}
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold" title={d.title}>
-                        {d.title}
-                      </span>
-                      <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                        {d.questions.length} questions
-                        <SrsDueChip deck={d} />
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-            </div>
-          </Widget>
-        )}
-
-        {show("courses") && (courseList.length > 0 || moduleList.length > 0) && (
-          <Widget
-            id="courses"
-            title="Courses & modules"
-            icon={GraduationCap}
-            onHide={hide}
-            chrome={chromeFor("courses")}
-          >
-            <div className="grid gap-2">
-              {courseList.map((c) => {
-                const stats = courseStats(c, courseProgress[c.id]);
-                return (
-                  <Link
-                    key={c.id}
-                    to="/courses/$courseId"
-                    params={{ courseId: c.id }}
-                    className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
-                  >
-                    <span className="icon-tile size-10 shrink-0 border border-border text-lg">
-                      {c.emoji || "📘"}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold" title={c.title}>
-                        {c.title}
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
-                        lessons · {c.subject}
-                      </span>
-                    </span>
-                  </Link>
-                );
-              })}
-              {moduleList.map((m) => (
-                <Link
-                  key={m.id}
-                  to="/modules/$moduleId"
-                  params={{ moduleId: m.id }}
-                  className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
-                >
-                  <span className="icon-tile size-10 shrink-0 border border-border text-lg">
-                    {m.emoji || "📦"}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold" title={m.title}>
-                      {m.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {m.questions.length} questions · {m.subject}
-                    </span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-            <Link
-              to="/courses"
-              className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          {show("decks") && decks.length > 0 && (
+            <Widget
+              id="decks"
+              title="Recent decks"
+              icon={Library}
+              onHide={hide}
+              chrome={chromeFor("decks")}
             >
-              View all courses →
-            </Link>
-          </Widget>
-        )}
-
-        {show("papers") && paperList.length > 0 && (
-          <Widget
-            id="papers"
-            title="Papers"
-            icon={FileText}
-            onHide={hide}
-            chrome={chromeFor("papers")}
-          >
-            <ul className="space-y-2">
-              {paperList.map((p) => {
-                const best = bestSitting(p);
-                return (
-                  <li key={p.id}>
+              <div className="grid gap-2">
+                {[...decks]
+                  .sort(
+                    (a, b) => (b.lastStudiedAt ?? b.createdAt) - (a.lastStudiedAt ?? a.createdAt),
+                  )
+                  .slice(0, 4)
+                  .map((d) => (
                     <Link
-                      to="/papers"
-                      className="panel-quiet press flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-hover"
+                      key={d.id}
+                      to="/decks/$deckId"
+                      params={{ deckId: d.id }}
+                      className="flex min-w-0 items-center gap-3 border-b border-border py-3 transition-colors last:border-b-0 hover:text-primary"
                     >
-                      <span className="truncate font-semibold" title={p.title}>
-                        {p.title}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {p.questions.length} questions ·{" "}
-                        {best ? `best ${best.percentage}%` : "no sittings yet"}
+                      <span
+                        className="icon-tile size-10 shrink-0 border border-border"
+                        style={{ background: d.color }}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold" title={d.title}>
+                          {d.title}
+                        </span>
+                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                          {d.questions.length} questions
+                          <SrsDueChip deck={d} />
+                        </span>
                       </span>
                     </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </Widget>
-        )}
+                  ))}
+              </div>
+            </Widget>
+          )}
 
-        {show("achievements") && (
-          <Widget
-            id="achievements"
-            title="Achievements"
-            icon={Trophy}
-            onHide={hide}
-            chrome={chromeFor("achievements")}
-          >
-            <p className="kpi-value">
-              {unlocked.length}
-              <span className="text-base text-muted-foreground"> / {ACHIEVEMENTS.length}</span>
-            </p>
-            <Link
-              to="/achievements"
-              className="press mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          {show("courses") && (courseList.length > 0 || moduleList.length > 0) && (
+            <Widget
+              id="courses"
+              title="Courses & modules"
+              icon={GraduationCap}
+              onHide={hide}
+              chrome={chromeFor("courses")}
             >
-              View all →
-            </Link>
-          </Widget>
-        )}
-
-        {show("stats") && (
-          <Widget
-            id="stats"
-            title="Lifetime stats"
-            icon={BarChart3}
-            onHide={hide}
-            chrome={chromeFor("stats")}
-          >
-            <dl className="panel-quiet grid grid-cols-2 gap-x-4 gap-y-4 p-4">
-              <div>
-                <dt className="kpi-label">Answered</dt>
-                <dd className="kpi-value mt-1 text-xl">{progress.totalAnswered}</dd>
-              </div>
-              <div>
-                <dt className="kpi-label">Correct</dt>
-                <dd className="kpi-value mt-1 text-xl text-success">{progress.totalCorrect}</dd>
-              </div>
-              <div>
-                <dt className="kpi-label">Quizzes</dt>
-                <dd className="kpi-value mt-1 text-xl">{progress.quizzesCompleted}</dd>
-              </div>
-              <div>
-                <dt className="kpi-label">Best combo</dt>
-                <dd className="kpi-value mt-1 text-xl">{progress.bestCombo}</dd>
-              </div>
-            </dl>
-          </Widget>
-        )}
-
-        {show("schedule") && timetable.length > 0 && (
-          <Widget
-            id="schedule"
-            title="Today's schedule"
-            icon={CalendarDays}
-            onHide={hide}
-            chrome={chromeFor("schedule")}
-          >
-            {todayList.length ? (
-              <ul className="space-y-2">
-                {todayList.map((s) => {
-                  const mark =
-                    current?.slot.id === s.id ? (current.kind === "now" ? "Now" : "Next") : null;
+              <div className="grid gap-2">
+                {courseList.map((c) => {
+                  const stats = courseStats(c, courseProgress[c.id]);
                   return (
-                    <li
-                      key={s.id}
-                      className="panel-quiet flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+                    <Link
+                      key={c.id}
+                      to="/courses/$courseId"
+                      params={{ courseId: c.id }}
+                      className="flex min-w-0 items-center gap-3 border-b border-border py-3 transition-colors last:border-b-0 hover:text-primary"
                     >
-                      <span className="truncate">
-                        <span className="font-semibold">{s.title}</span>
-                        {s.subject ? ` · ${s.subject}` : ""}
-                        {s.room ? ` · ${s.room}` : ""}
+                      <span className="icon-tile size-10 shrink-0 border border-border text-lg">
+                        {c.emoji || "📘"}
                       </span>
-                      <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                        {mark && (
-                          <span className="chip border-primary/25 bg-primary/10 text-primary">
-                            {mark}
-                          </span>
-                        )}
-                        {prettyTime(s.start)}–{prettyTime(s.end)}
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold" title={c.title}>
+                          {c.title}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {c.modules.length} modules · {stats.completedLessons}/{stats.lessons}{" "}
+                          lessons · {c.subject}
+                        </span>
                       </span>
+                    </Link>
+                  );
+                })}
+                {moduleList.map((m) => (
+                  <Link
+                    key={m.id}
+                    to="/modules/$moduleId"
+                    params={{ moduleId: m.id }}
+                    className="flex min-w-0 items-center gap-3 border-b border-border py-3 transition-colors last:border-b-0 hover:text-primary"
+                  >
+                    <span className="icon-tile size-10 shrink-0 border border-border text-lg">
+                      {m.emoji || "📦"}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold" title={m.title}>
+                        {m.title}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        {m.questions.length} questions · {m.subject}
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+              <Link
+                to="/courses"
+                className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+              >
+                View all courses →
+              </Link>
+            </Widget>
+          )}
+
+          {show("papers") && paperList.length > 0 && (
+            <Widget
+              id="papers"
+              title="Papers"
+              icon={FileText}
+              onHide={hide}
+              chrome={chromeFor("papers")}
+            >
+              <ul className="space-y-2">
+                {paperList.map((p) => {
+                  const best = bestSitting(p);
+                  return (
+                    <li key={p.id}>
+                      <Link
+                        to="/papers"
+                        className="flex min-h-11 items-center justify-between gap-3 border-b border-border py-2.5 text-sm transition-colors last:border-b-0 hover:text-primary"
+                      >
+                        <span className="truncate font-semibold" title={p.title}>
+                          {p.title}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {p.questions.length} questions ·{" "}
+                          {best ? `best ${best.percentage}%` : "no sittings yet"}
+                        </span>
+                      </Link>
                     </li>
                   );
                 })}
               </ul>
-            ) : (
-              <EmptyState
-                compact
-                icon={CalendarDays}
-                title="Nothing scheduled today"
-                description="Your timetable has no classes for today."
-                action={
-                  <Button variant="outline" size="sm" asChild className="min-h-11">
-                    <Link to="/timetable">Plan your week</Link>
-                  </Button>
-                }
-              />
-            )}
-          </Widget>
-        )}
+            </Widget>
+          )}
 
-        {show("notebooks") && notebookList.length > 0 && (
-          <Widget
-            id="notebooks"
-            title="Notebooks"
-            icon={NotebookPen}
-            onHide={hide}
-            chrome={chromeFor("notebooks")}
-          >
-            <div className="grid gap-2">
-              {notebookList.map((n) => (
-                <Link
-                  key={n.id}
-                  to="/notes/$notebookId"
-                  params={{ notebookId: n.id }}
-                  className="panel-quiet block-hover press flex min-w-0 items-center gap-3 p-3.5"
-                >
-                  <span className="icon-tile size-10 shrink-0 border border-border text-lg">
-                    {n.emoji || "📓"}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold" title={n.title}>
-                      {n.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {n.pageIds.length} pages
-                      {n.subject ? ` · ${n.subject}` : ""}
-                    </span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-            <Link
-              to="/notes"
-              className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          {show("achievements") && (
+            <Widget
+              id="achievements"
+              title="Achievements"
+              icon={Trophy}
+              onHide={hide}
+              chrome={chromeFor("achievements")}
             >
-              View all notebooks →
-            </Link>
-          </Widget>
-        )}
+              <p className="kpi-value">
+                {unlocked.length}
+                <span className="text-base text-muted-foreground"> / {ACHIEVEMENTS.length}</span>
+              </p>
+              <Link
+                to="/achievements"
+                className="press mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+              >
+                View all →
+              </Link>
+            </Widget>
+          )}
+
+          {show("stats") && (
+            <Widget
+              id="stats"
+              title="Lifetime stats"
+              icon={BarChart3}
+              onHide={hide}
+              chrome={chromeFor("stats")}
+            >
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
+                <div>
+                  <dt className="kpi-label">Answered</dt>
+                  <dd className="kpi-value mt-1 text-xl">{progress.totalAnswered}</dd>
+                </div>
+                <div>
+                  <dt className="kpi-label">Correct</dt>
+                  <dd className="kpi-value mt-1 text-xl text-success">{progress.totalCorrect}</dd>
+                </div>
+                <div>
+                  <dt className="kpi-label">Quizzes</dt>
+                  <dd className="kpi-value mt-1 text-xl">{progress.quizzesCompleted}</dd>
+                </div>
+                <div>
+                  <dt className="kpi-label">Best combo</dt>
+                  <dd className="kpi-value mt-1 text-xl">{progress.bestCombo}</dd>
+                </div>
+              </dl>
+            </Widget>
+          )}
+
+          {show("schedule") && timetable.length > 0 && (
+            <Widget
+              id="schedule"
+              title="Today's schedule"
+              icon={CalendarDays}
+              onHide={hide}
+              chrome={chromeFor("schedule")}
+            >
+              {todayList.length ? (
+                <ul className="space-y-2">
+                  {todayList.map((s) => {
+                    const mark =
+                      current?.slot.id === s.id ? (current.kind === "now" ? "Now" : "Next") : null;
+                    return (
+                      <li
+                        key={s.id}
+                        className="panel-quiet flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+                      >
+                        <span className="truncate">
+                          <span className="font-semibold">{s.title}</span>
+                          {s.subject ? ` · ${s.subject}` : ""}
+                          {s.room ? ` · ${s.room}` : ""}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                          {mark && (
+                            <span className="chip border-primary/25 bg-primary/10 text-primary">
+                              {mark}
+                            </span>
+                          )}
+                          {prettyTime(s.start)}–{prettyTime(s.end)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={CalendarDays}
+                  title="Nothing scheduled today"
+                  description="Your timetable has no classes for today."
+                  action={
+                    <Button variant="outline" size="sm" asChild className="min-h-11">
+                      <Link to="/timetable">Plan your week</Link>
+                    </Button>
+                  }
+                />
+              )}
+            </Widget>
+          )}
+
+          {show("notebooks") && notebookList.length > 0 && (
+            <Widget
+              id="notebooks"
+              title="Notebooks"
+              icon={NotebookPen}
+              onHide={hide}
+              chrome={chromeFor("notebooks")}
+            >
+              <div className="grid gap-2">
+                {notebookList.map((n) => (
+                  <Link
+                    key={n.id}
+                    to="/notes/$notebookId"
+                    params={{ notebookId: n.id }}
+                    className="flex min-w-0 items-center gap-3 border-b border-border py-3 transition-colors last:border-b-0 hover:text-primary"
+                  >
+                    <span className="icon-tile size-10 shrink-0 border border-border text-lg">
+                      {n.emoji || "📓"}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold" title={n.title}>
+                        {n.title}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                        {n.pageIds.length} pages
+                        {n.subject ? ` · ${n.subject}` : ""}
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+              <Link
+                to="/notes"
+                className="press mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+              >
+                View all notebooks →
+              </Link>
+            </Widget>
+          )}
+        </DashboardSections>
       </div>
 
       {(hidden.length > 0 || hasCustomLayout || hasCustomLauncher) && (

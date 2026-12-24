@@ -578,7 +578,9 @@ export function paperThemeVars(
   fallbackAccent?: string,
 ) {
   const { theme, palette } = resolveThemePalette(themeId, paletteId);
-  const accent = palette?.accent ?? fallbackAccent ?? theme.accent;
+  // Classic uses the Knowly brand ink by default. Explicit palettes still win.
+  const accent =
+    palette?.accent ?? (theme.id === "classic" ? theme.accent : (fallbackAccent ?? theme.accent));
   const soft = palette?.soft ?? `color-mix(in srgb, ${accent} 8%, #ffffff)`;
   const border = palette?.border ?? `color-mix(in srgb, ${accent} 26%, #ffffff)`;
   return { theme, palette, accent, soft, border };

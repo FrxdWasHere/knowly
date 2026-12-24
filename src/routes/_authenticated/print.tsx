@@ -1,3 +1,12 @@
+import {
+  PrintStudioHeader,
+  PrintStudioNavigation,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
+import { PrintSelectionList } from "@/components/print/print-selection-list";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { copyText } from "@/lib/clipboard";
 import {
@@ -20,7 +29,6 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownToLine } from "lucide-react";
 import { AppPage } from "@/components/app-page";
-import { PageHeader } from "@/components/app-shell";
 import { ExamPaper } from "@/components/print/exam-paper";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { MarginControl } from "@/components/print/print-margin-control";
@@ -197,17 +205,7 @@ function PrintHubPage() {
 
   return (
     <div className="max-w-6xl">
-      <div className="print-hide mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="eyebrow">Print studio</p>
-        <span className="chip font-mono tabular-nums">
-          {PRINT_TABS.length} studios · live preview · print output unchanged
-        </span>
-      </div>
-      <div
-        className="print-hide sticky top-[4.75rem] z-20 mb-7 grid grid-cols-2 gap-1.5 rounded-[calc(var(--radius)*0.6)] border-[1.5px] border-border bg-surface p-1.5 shadow-[5px_5px_0_rgba(27,22,16,0.1)] dark:shadow-none sm:flex sm:flex-wrap"
-        role="tablist"
-        aria-label="Print types"
-      >
+      <PrintStudioNavigation>
         {PRINT_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = tab.id === activeType;
@@ -218,11 +216,10 @@ function PrintHubPage() {
               variant={active ? "default" : "ghost"}
               className={
                 active
-                  ? "min-h-11 justify-center shadow-sheet"
-                  : "min-h-11 justify-center text-muted-foreground"
+                  ? "min-h-10 w-full justify-center"
+                  : "min-h-10 w-full justify-center text-muted-foreground"
               }
-              role="tab"
-              aria-selected={active}
+              aria-current={active ? "page" : undefined}
               title={tab.hint}
             >
               <Link to="/print" search={tab.id === "exam" ? {} : { type: tab.id }}>
@@ -231,7 +228,7 @@ function PrintHubPage() {
             </Button>
           );
         })}
-      </div>
+      </PrintStudioNavigation>
       {activeType === "exam" ? <PrintExamPage /> : <PrintHubContent type={activeType} />}
     </div>
   );
@@ -333,65 +330,67 @@ export function PrintHubPickerSection({
           aria-label="Search"
         />
       </div>
-      <div className="mt-4 space-y-2">
-        {rows.length === 0 && (
-          <p className="empty-state text-sm leading-6 text-muted-foreground">
-            <Printer className="size-6 text-primary" aria-hidden />
-            <span className="max-w-md">{emptyText}</span>
-          </p>
-        )}
-        {rows.length > 0 && visibleRows.length === 0 && (
-          <p className="empty-state text-sm leading-6 text-muted-foreground">
-            <Search className="size-6 text-primary" aria-hidden />
-            <span className="max-w-md">
-              Nothing matches “{query.trim()}” — try a different search.
-            </span>
-          </p>
-        )}
-        {visibleRows.map((row) => {
-          const active = row.id === pickedId;
-          return (
-            <button
-              key={row.id}
-              type="button"
-              disabled={row.disabled}
-              aria-current={active ? true : undefined}
-              onClick={() => onSelect(row.id)}
-              className={cn(
-                "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
-                row.disabled
-                  ? "cursor-not-allowed border-border opacity-60"
-                  : active
-                    ? "border-primary bg-primary/10 shadow-sheet"
-                    : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                {active && (
-                  <span aria-hidden className="h-8 w-1 shrink-0 rounded-full bg-primary" />
+      <div className="mt-4">
+        <PrintSelectionList label={`Printable ${singular} sources`}>
+          {rows.length === 0 && (
+            <p className="empty-state text-sm leading-6 text-muted-foreground">
+              <Printer className="size-6 text-primary" aria-hidden />
+              <span className="max-w-md">{emptyText}</span>
+            </p>
+          )}
+          {rows.length > 0 && visibleRows.length === 0 && (
+            <p className="empty-state text-sm leading-6 text-muted-foreground">
+              <Search className="size-6 text-primary" aria-hidden />
+              <span className="max-w-md">
+                Nothing matches “{query.trim()}” — try a different search.
+              </span>
+            </p>
+          )}
+          {visibleRows.map((row) => {
+            const active = row.id === pickedId;
+            return (
+              <button
+                key={row.id}
+                type="button"
+                disabled={row.disabled}
+                aria-current={active ? true : undefined}
+                onClick={() => onSelect(row.id)}
+                className={cn(
+                  "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
+                  row.disabled
+                    ? "cursor-not-allowed border-border opacity-60"
+                    : active
+                      ? "border-primary bg-primary/10 shadow-sheet"
+                      : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
                 )}
-                {row.color && (
-                  <span
-                    aria-hidden
-                    className="size-3 shrink-0 rounded-full border border-border"
-                    style={{ backgroundColor: row.color }}
-                  />
-                )}
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{row.title}</span>
-                  <span className="block truncate font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {row.meta}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {active && (
+                    <span aria-hidden className="h-8 w-1 shrink-0 rounded-full bg-primary" />
+                  )}
+                  {row.color && (
+                    <span
+                      aria-hidden
+                      className="size-3 shrink-0 rounded-full border border-border"
+                      style={{ backgroundColor: row.color }}
+                    />
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{row.title}</span>
+                    <span className="block truncate font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {row.meta}
+                    </span>
                   </span>
                 </span>
-              </span>
-              {row.disabled && row.disabledNote && (
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {row.disabledNote}
-                </span>
-              )}
-            </button>
-          );
-        })}
+                {row.disabled && row.disabledNote && (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    {row.disabledNote}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </PrintSelectionList>
       </div>
     </section>
   );
@@ -525,36 +524,43 @@ function PrintHubContent({ type }: { type: Exclude<PrintType, "exam"> }) {
   return (
     <div>
       {!pickedRow ? (
-        <div className="print-hide grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          {picker(
-            `${tab.hint} — search, pick one, and the options appear below with a live preview.`,
-          )}
-          {/* Empty preview pane: same sticky wrapper and paper frame as the
+        <>
+          <PrintStudioHeader title={tab.label} description={tab.hint} />
+          <PrintStudioWorkspace>
+            {picker(
+              `${tab.hint} — search, pick one, and the options appear below with a live preview.`,
+            )}
+            {/* Empty preview pane: same sticky wrapper and paper frame as the
               exam studio, until an item is picked. */}
-          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage dot-grid-soft rounded-[28px] border border-border bg-surface-2/50 p-6 sm:p-8">
-              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
-                <p className="eyebrow">Preview desk</p>
-                <span className="chip font-mono">Waiting for a source</span>
-              </div>
-              <div className="empty-state bg-surface/70">
-                <Printer className="size-7 text-primary" aria-hidden />
-                <p className="max-w-md text-sm leading-6 text-muted-foreground">
-                  Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper preview
-                  here — controls dock on the left, the sheet sits on this desk.
-                </p>
-                <div aria-hidden className="w-full max-w-xs space-y-2">
-                  <div className="skeleton h-4 w-2/5" />
-                  <div className="skeleton h-3 w-4/5" />
-                  <div className="skeleton h-3 w-3/5" />
-                </div>
-              </div>
+            <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
+              <PrintStudioPreview detail={"Select a source to preview"}>
+                <PrintStudioPreviewFrame>
+                  <div className="empty-state bg-surface/70">
+                    <Printer className="size-7 text-primary" aria-hidden />
+                    <p className="max-w-md text-sm leading-6 text-muted-foreground">
+                      Pick a {tab.label.toLowerCase().replace(" print", "")} to see its paper
+                      preview here — controls dock on the left, the sheet sits on this desk.
+                    </p>
+                    <div aria-hidden className="w-full max-w-xs space-y-2">
+                      <div className="skeleton h-4 w-2/5" />
+                      <div className="skeleton h-3 w-4/5" />
+                      <div className="skeleton h-3 w-3/5" />
+                    </div>
+                  </div>
+                </PrintStudioPreviewFrame>
+              </PrintStudioPreview>
             </div>
-          </div>
-        </div>
+          </PrintStudioWorkspace>
+        </>
       ) : (
         <>
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <p role="status" className="panel p-5 text-sm text-muted-foreground">
+                Loading studio…
+              </p>
+            }
+          >
             {type === "module" && pickedModule && (
               <ModulePrintStudio module={pickedModule} sidebarTop={picker(tab.hint)} />
             )}
@@ -849,9 +855,8 @@ function PrintExamPage() {
   return (
     <div className="max-w-6xl">
       <div className="print-hide">
-        <PageHeader
-          eyebrow="Print studio"
-          title={fromPaper ? "Reprint Paper" : "Printable Exam"}
+        <PrintStudioHeader
+          title={fromPaper ? "Reprint Paper" : "Deck Print"}
           description={
             mode === "bulk"
               ? "Build a batch of numbered papers from the same pool — one for each class, version or sitting."
@@ -1022,8 +1027,8 @@ function PrintExamPage() {
         </div>
       </div>
 
-      <div className="print-hide grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <div className="space-y-6">
+      <PrintStudioWorkspace>
+        <PrintStudioSettings>
           <section className="panel p-6">
             {fromPaper ? (
               <p className="mt-4 text-xs leading-5 text-muted-foreground">
@@ -1070,48 +1075,50 @@ function PrintExamPage() {
                     />
                   </div>
                 )}
-                {(search.deckId ? decks.filter((deck) => deck.id === search.deckId) : decks)
-                  .filter((d) => {
-                    const needle = deckSearch.trim().toLowerCase();
-                    if (!needle) return true;
-                    return (
-                      d.title.toLowerCase().includes(needle) ||
-                      d.subject.toLowerCase().includes(needle) ||
-                      d.tags.some((tag) => tag.toLowerCase().includes(needle))
-                    );
-                  })
-                  .map((d) => {
-                    const active = deckIds.includes(d.id);
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        disabled={Boolean(search.deckId)}
-                        onClick={() => {
-                          if (search.deckId) return;
-                          const next = active
-                            ? deckIds.filter((x) => x !== d.id)
-                            : [...deckIds, d.id];
-                          setDeckIds(next);
-                          if (!active) applyDeckTitle(next);
-                        }}
-                        className={cn(
-                          "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
-                          active
-                            ? "border-primary bg-primary/10 shadow-sheet"
-                            : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
-                        )}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{d.title}</span>
-                          <span className="text-[11px] text-muted-foreground">{d.subject}</span>
-                        </span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {d.questions.length}q
-                        </span>
-                      </button>
-                    );
-                  })}
+                <PrintSelectionList label="Decks to print">
+                  {(search.deckId ? decks.filter((deck) => deck.id === search.deckId) : decks)
+                    .filter((d) => {
+                      const needle = deckSearch.trim().toLowerCase();
+                      if (!needle) return true;
+                      return (
+                        d.title.toLowerCase().includes(needle) ||
+                        d.subject.toLowerCase().includes(needle) ||
+                        d.tags.some((tag) => tag.toLowerCase().includes(needle))
+                      );
+                    })
+                    .map((d) => {
+                      const active = deckIds.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          disabled={Boolean(search.deckId)}
+                          onClick={() => {
+                            if (search.deckId) return;
+                            const next = active
+                              ? deckIds.filter((x) => x !== d.id)
+                              : [...deckIds, d.id];
+                            setDeckIds(next);
+                            if (!active) applyDeckTitle(next);
+                          }}
+                          className={cn(
+                            "press relative flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-paper",
+                            active
+                              ? "border-primary bg-primary/10 shadow-sheet"
+                              : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
+                          )}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium">{d.title}</span>
+                            <span className="text-[11px] text-muted-foreground">{d.subject}</span>
+                          </span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {d.questions.length}q
+                          </span>
+                        </button>
+                      );
+                    })}
+                </PrintSelectionList>
               </div>
             ) : (
               <div className="mt-4">
@@ -1597,138 +1604,149 @@ function PrintExamPage() {
               </div>
             ))}
           </section>
-        </div>
+        </PrintStudioSettings>
 
         {/* Frozen preview: stays put while the settings column scrolls, and
             scrolls on its own when the paper is taller than the screen. */}
         {mode === "single" ? (
-          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">
-                Preview · {paperQuestions.length} of {pool.length} available questions
-                {editCount > 0 && ` · ${editCount} edited`}
-              </p>
-              <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <PrintStudioPreview
+              detail={`${paperQuestions.length} of ${pool.length} available questions`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 {editCount > 0 && (
-                  <Button size="sm" variant="ghost" onClick={() => setEdits({})}>
-                    Undo all edits
-                  </Button>
+                  <p className="text-xs text-muted-foreground">{editCount} edited</p>
                 )}
-                <Label onClick={() => setEditing(!editing)} className="cursor-pointer text-xs">
-                  Edit on paper
-                </Label>
-                <Switch aria-label="Edit on paper" checked={editing} onCheckedChange={setEditing} />
+                <div className="flex items-center gap-2">
+                  {editCount > 0 && (
+                    <Button size="sm" variant="ghost" onClick={() => setEdits({})}>
+                      Undo all edits
+                    </Button>
+                  )}
+                  <Label onClick={() => setEditing(!editing)} className="cursor-pointer text-xs">
+                    Edit on paper
+                  </Label>
+                  <Switch
+                    aria-label="Edit on paper"
+                    checked={editing}
+                    onCheckedChange={setEditing}
+                  />
+                </div>
               </div>
-            </div>
-            {editing && (
-              <p className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
-                Click any title, instruction, question or answer choice on the paper and type over
-                it. Press Enter to finish. Use the × beside a question to drop it from this paper.
-                Your decks aren't changed.
-              </p>
-            )}
-            <div className="overflow-hidden rounded-xl border border-border shadow-sm">
-              {paperQuestions.length ? (
-                <ExamPaper
-                  questions={paperQuestions}
-                  options={options}
-                  editing={editing}
-                  onChange={set}
-                  onEditQuestion={editQuestion}
-                />
-              ) : (
-                <p className="p-10 text-center text-sm text-muted-foreground">
-                  Choose a deck or paste questions to see the paper.
+              {editing && (
+                <p className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                  Click any title, instruction, question or answer choice on the paper and type over
+                  it. Press Enter to finish. Use the × beside a question to drop it from this paper.
+                  Your decks aren't changed.
                 </p>
               )}
-            </div>
+              <PrintStudioPreviewFrame>
+                {paperQuestions.length ? (
+                  <ExamPaper
+                    questions={paperQuestions}
+                    options={options}
+                    editing={editing}
+                    onChange={set}
+                    onEditQuestion={editQuestion}
+                  />
+                ) : (
+                  <p className="p-10 text-center text-sm text-muted-foreground">
+                    Choose a deck or paste questions to see the paper.
+                  </p>
+                )}
+              </PrintStudioPreviewFrame>
+            </PrintStudioPreview>
           </div>
         ) : (
-          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">
-                {bulkPapers?.length
-                  ? `${bulkPapers.length} ${bulkPapers.length === 1 ? "paper" : "papers"} · ${bulkPapers.reduce((sum, paper) => sum + paper.questions.length, 0)} questions in total`
-                  : "Bulk preview"}
-              </p>
-              {!!bulkPapers?.length && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground">
-                    Click a paper to preview it
-                  </span>
-                  {bulkPreviewPaper && (
-                    <>
-                      <ShareButton
-                        resourceType="print_exam"
-                        resourceId={bulkPreviewPaper.paperId}
-                        title={bulkPreviewPaper.title}
-                        payload={buildPrintExamShareSnapshot(
-                          bulkPreviewPaper.title,
-                          options.subject,
-                          bulkPreviewPaper.questions,
-                          { ...options, title: bulkPreviewPaper.title },
-                        )}
-                      />
-                      <SendToChatButton
-                        resourceType="print_exam"
-                        resourceId={bulkPreviewPaper.paperId}
-                        title={bulkPreviewPaper.title}
-                        payload={buildPrintExamShareSnapshot(
-                          bulkPreviewPaper.title,
-                          options.subject,
-                          bulkPreviewPaper.questions,
-                          { ...options, title: bulkPreviewPaper.title },
-                        )}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            {!bulkPapers?.length ? (
-              <div className="empty-state">
-                <Layers className="size-7 text-muted-foreground" />
-                <p className="mt-3 max-w-sm text-sm text-muted-foreground">
-                  Choose how many papers you need, then generate them. Every paper gets its own
-                  numbered title and its own set of questions.
+          <div className="min-w-0">
+            <PrintStudioPreview
+              detail={bulkPapers?.length ? `${bulkPapers.length} papers` : "Bulk preview"}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {bulkPapers?.length
+                    ? `${bulkPapers.length} ${bulkPapers.length === 1 ? "paper" : "papers"} · ${bulkPapers.reduce((sum, paper) => sum + paper.questions.length, 0)} questions in total`
+                    : "Bulk preview"}
                 </p>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap gap-1.5">
-                  {bulkPapers.map((paper, index) => (
-                    <button
-                      key={paper.paperId}
-                      type="button"
-                      onClick={() => setPreviewBulk(index)}
-                      aria-pressed={previewBulk === index}
-                      className={cn(
-                        "press rounded-lg border px-3 py-2 text-left text-xs transition-colors",
-                        previewBulk === index
-                          ? "border-primary bg-primary/10 shadow-sheet"
-                          : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
-                      )}
-                    >
-                      <span className="block font-semibold">Paper {paper.paperNumber}</span>
-                      <span className="text-[10px] text-muted-foreground">
-                        {paper.questions.length}q
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                {bulkPreviewPaper && (
-                  <div className="overflow-hidden rounded-xl border border-border shadow-sm">
-                    <ExamPaper
-                      questions={bulkPreviewPaper.questions}
-                      options={{ ...options, title: bulkPreviewPaper.title }}
-                    />
+                {!!bulkPapers?.length && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-muted-foreground">
+                      Click a paper to preview it
+                    </span>
+                    {bulkPreviewPaper && (
+                      <>
+                        <ShareButton
+                          resourceType="print_exam"
+                          resourceId={bulkPreviewPaper.paperId}
+                          title={bulkPreviewPaper.title}
+                          payload={buildPrintExamShareSnapshot(
+                            bulkPreviewPaper.title,
+                            options.subject,
+                            bulkPreviewPaper.questions,
+                            { ...options, title: bulkPreviewPaper.title },
+                          )}
+                        />
+                        <SendToChatButton
+                          resourceType="print_exam"
+                          resourceId={bulkPreviewPaper.paperId}
+                          title={bulkPreviewPaper.title}
+                          payload={buildPrintExamShareSnapshot(
+                            bulkPreviewPaper.title,
+                            options.subject,
+                            bulkPreviewPaper.questions,
+                            { ...options, title: bulkPreviewPaper.title },
+                          )}
+                        />
+                      </>
+                    )}
                   </div>
                 )}
-              </>
-            )}
+              </div>
+              {!bulkPapers?.length ? (
+                <div className="empty-state">
+                  <Layers className="size-7 text-muted-foreground" />
+                  <p className="mt-3 max-w-sm text-sm text-muted-foreground">
+                    Choose how many papers you need, then generate them. Every paper gets its own
+                    numbered title and its own set of questions.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-1.5">
+                    {bulkPapers.map((paper, index) => (
+                      <button
+                        key={paper.paperId}
+                        type="button"
+                        onClick={() => setPreviewBulk(index)}
+                        aria-pressed={previewBulk === index}
+                        className={cn(
+                          "press rounded-lg border px-3 py-2 text-left text-xs transition-colors",
+                          previewBulk === index
+                            ? "border-primary bg-primary/10 shadow-sheet"
+                            : "border-border bg-surface hover:border-primary/40 hover:shadow-sheet",
+                        )}
+                      >
+                        <span className="block font-semibold">Paper {paper.paperNumber}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {paper.questions.length}q
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {bulkPreviewPaper && (
+                    <PrintStudioPreviewFrame>
+                      <ExamPaper
+                        questions={bulkPreviewPaper.questions}
+                        options={{ ...options, title: bulkPreviewPaper.title }}
+                      />
+                    </PrintStudioPreviewFrame>
+                  )}
+                </>
+              )}
+            </PrintStudioPreview>
           </div>
         )}
-      </div>
+      </PrintStudioWorkspace>
 
       {/* Print-only clean copies */}
       {mode === "single" && !!paperQuestions.length && (

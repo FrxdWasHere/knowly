@@ -1,4 +1,11 @@
 import {
+  PrintStudioHeader,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
+import {
   ArrowDownToLine,
   Columns2,
   Edit3,
@@ -16,7 +23,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
 import {
   ModulePaper,
   STORAGE_KEY_MODULE_PRINT,
@@ -338,8 +344,8 @@ export function ModulePrintStudio({
     <>
       <div className="mx-auto w-full">
         <div className="print-hide">
-          <PageHeader
-            title="Module Print Studio"
+          <PrintStudioHeader
+            title="Module Print"
             description="The whole module as one colorful study sheet — a full-page title sheet, then the lesson, notes and answer key."
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -362,8 +368,8 @@ export function ModulePrintStudio({
           />
         </div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
+        <PrintStudioWorkspace>
+          <PrintStudioSettings>
             {sidebarTop}
             <PrintBasePanel
               value={options}
@@ -743,26 +749,24 @@ export function ModulePrintStudio({
                 </Button>
               </div>
             </div>
-          </div>
+          </PrintStudioSettings>
 
-          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-              {/* Phase 6 desk header: screen-only chrome above the sheet.
-                  print-hide, so the printed page is byte-identical. */}
-              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
-                <p className="eyebrow">Preview desk</p>
-                <span className="chip font-mono tabular-nums">
-                  {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
-                  {options.orientation}
-                </span>
-                <span className="chip font-mono">Exactly what prints</span>
-              </div>
-              <div className="anim-fade-in">
-                <ModulePaper module={module} decks={state.decks} options={options} />
-              </div>
-            </div>
+          <div className="min-w-0">
+            <PrintStudioPreview
+              detail={
+                <>
+                  {options.paper} · {options.orientation}
+                </>
+              }
+            >
+              <PrintStudioPreviewFrame>
+                <div className="anim-fade-in">
+                  <ModulePaper module={module} decks={state.decks} options={options} />
+                </div>
+              </PrintStudioPreviewFrame>
+            </PrintStudioPreview>
           </div>
-        </div>
+        </PrintStudioWorkspace>
       </div>
 
       <PrintMarketplace

@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { copyText } from "@/lib/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, LayoutGrid, Sparkles, Wand2 } from "lucide-react";
+import { Copy, Download, LayoutGrid, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
 
 import { PageHeader } from "@/components/app-shell";
@@ -29,7 +30,6 @@ import {
 } from "@/lib/cheat-sheet-prompt";
 import { clearCheatSheetPrefill, useCheatSheetPrefill } from "@/lib/cheat-sheet-prefill";
 import { openImportPanel } from "@/lib/import-panel";
-import { downloadOrShare } from "@/lib/download-or-share";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
@@ -220,7 +220,7 @@ function CheatSheetForge() {
         title="Prompt Studio · Cheat Sheet"
         description="Pick a module or course — the prompt is composed from its own topics, level and writing. Copy it into your AI, then bring the JSON file back through Import."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => openImportPanel({ kind: "cheat-sheet" })}>
               <Download /> Import a cheat sheet
             </Button>
@@ -469,68 +469,14 @@ function CheatSheetForge() {
             </section>
           </div>
 
-          <section className="panel flex h-fit flex-col border-t-4 border-t-primary/50 p-6 xl:sticky xl:top-24">
-            <div className="mb-4">
-              <h2 className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-[-0.01em]">
-                <Wand2 className="size-4 text-primary" aria-hidden /> Your instructions, ready to
-                copy
-              </h2>
-              <p className="mt-1 max-w-[52ch] text-xs leading-5 text-muted-foreground">
-                What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
-                it anywhere; you copy or download it for the AI you already use.
-              </p>
-              <div className="mt-2.5">
-                <PromptTransparency prompt={prompt} />
-              </div>
-            </div>
-            <pre className="dot-grid-soft max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-3xl border border-border bg-surface-2/60 p-5 font-mono text-xs leading-6 text-muted-foreground">
-              {prompt || "Pick a module or course to compose the prompt."}
-            </pre>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button onClick={copy} disabled={!prompt || scopeEmpty}>
-                <Copy /> Copy instructions
-              </Button>
-              <Button
-                variant="outline"
-                disabled={!prompt || scopeEmpty}
-                onClick={async () => {
-                  const result = await downloadOrShare(
-                    new Blob([prompt], { type: "text/plain" }),
-                    "knowly-cheat-sheet-prompt.txt",
-                  );
-                  if (result !== "cancelled")
-                    toast.success(
-                      result === "shared"
-                        ? "Prompt file shared"
-                        : result === "downloaded"
-                          ? "Prompt file downloaded"
-                          : "Download requested — if no file saved, use Copy instead",
-                    );
-                }}
-              >
-                <Download /> Download .txt
-              </Button>
-              {[
-                { label: "ChatGPT", url: "https://chat.openai.com" },
-                { label: "Claude", url: "https://claude.ai" },
-                { label: "Gemini", url: "https://gemini.google.com" },
-              ].map((p) => (
-                <Button key={p.label} variant="outline" size="sm" asChild>
-                  <a href={p.url} target="_blank" rel="noreferrer noopener">
-                    {p.label} <ExternalLink />
-                  </a>
-                </Button>
-              ))}
-            </div>
-            <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
-              How it comes back: save the AI&apos;s answer as{" "}
-              <code className="rounded bg-surface-2/70 px-1 py-0.5 font-mono">
-                knowly-cheat-sheet.json
-              </code>{" "}
-              and bring it in with “Import a cheat sheet” above — it lands on the Cheat Sheets page,
-              ready to print.
-            </p>
-          </section>
+          <PromptStudioOutput
+            prompt={prompt}
+            fileName="knowly-cheat-sheet-prompt.txt"
+            outputFileName="knowly-cheat-sheet.json"
+            kind="cheat-sheet"
+            disabled={scopeEmpty}
+            onCopy={() => void copy()}
+          />
         </div>
       )}
     </AppPage>
@@ -544,21 +490,3 @@ function CheatSheetForge() {
  * token figure is labelled a rough estimate. No generation happens
  * here; the learner copies or downloads the text for their own AI.
  */
-function PromptTransparency({ prompt }: { prompt: string }) {
-  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
-  const roughTokens = Math.ceil(prompt.length / 4);
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
-      <span className="chip font-mono tabular-nums">
-        {prompt.length.toLocaleString()} characters
-      </span>
-      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
-      <span
-        className="chip font-mono tabular-nums"
-        title="Rough estimate only — every model counts differently"
-      >
-        ~{roughTokens.toLocaleString()} tokens (rough)
-      </span>
-    </div>
-  );
-}

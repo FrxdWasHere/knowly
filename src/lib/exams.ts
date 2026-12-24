@@ -604,7 +604,7 @@ export function validateExamJson(raw: string): ExamValidationResult {
   // cells, assertion-reason answer must be a fixed verdict, ...).
   const checked = validateQuestionList(questions);
   errors.push(...checked.errors);
-  warnings.push(...checked.warnings.slice(0, 8));
+  warnings.push(...checked.warnings);
   if (errors.length) return { ok: false, errors, warnings };
   // Swap in the canonical built questions, regenerating duplicate ids so one
   // answer can never fill two items.

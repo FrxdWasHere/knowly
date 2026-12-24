@@ -5,18 +5,19 @@ const HEIGHT_STEP = 24;
 const MIN_HEIGHT_STEPS = 5;
 const MAX_HEIGHT_STEPS = 48;
 
-export function useDashboardHeightSteps(manualHeightSteps?: number) {
+export function useDashboardHeightSteps(manualHeightSteps?: number, enabled = true) {
   const ref = useRef<HTMLElement>(null);
   const [naturalHeightSteps, setNaturalHeightSteps] = useState(MIN_HEIGHT_STEPS);
 
   useLayoutEffect(() => {
     const panel = ref.current;
-    if (!panel) return;
+    if (!panel || !enabled) return;
 
     const update = () => {
-      if (!window.matchMedia(DESKTOP_GRID).matches || manualHeightSteps !== undefined) return;
       const grid = panel.parentElement;
-      if (!grid) return;
+      if (!grid || manualHeightSteps !== undefined) return;
+      const balanced = grid.dataset.layout === "balanced";
+      if (!balanced && !window.matchMedia(DESKTOP_GRID).matches) return;
       const header = panel.querySelector<HTMLElement>(".dashboard-widget-header");
       const body = panel.querySelector<HTMLElement>(".dashboard-widget-body");
       if (!header || !body) return;
@@ -24,14 +25,17 @@ export function useDashboardHeightSteps(manualHeightSteps?: number) {
       const naturalHeight =
         header.getBoundingClientRect().height +
         Number.parseFloat(getComputedStyle(header).marginBottom) +
-        body.scrollHeight +
+        (balanced ? body.getBoundingClientRect().height : body.scrollHeight) +
         Number.parseFloat(panelStyles.paddingTop) +
         Number.parseFloat(panelStyles.paddingBottom) +
         Number.parseFloat(panelStyles.borderTopWidth) +
         Number.parseFloat(panelStyles.borderBottomWidth);
+      const step = balanced
+        ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5
+        : HEIGHT_STEP;
       const span = Math.min(
         MAX_HEIGHT_STEPS,
-        Math.max(MIN_HEIGHT_STEPS, Math.ceil(naturalHeight / HEIGHT_STEP)),
+        Math.max(balanced ? 1 : MIN_HEIGHT_STEPS, Math.ceil(naturalHeight / step)),
       );
       setNaturalHeightSteps((current) => (current === span ? current : span));
     };
@@ -45,7 +49,7 @@ export function useDashboardHeightSteps(manualHeightSteps?: number) {
       observer.disconnect();
       window.removeEventListener("resize", update);
     };
-  }, [manualHeightSteps]);
+  }, [manualHeightSteps, enabled]);
 
   return {
     ref,

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PrintStudioSection } from "@/components/print/print-studio-layout";
 import { CustomPaperControl } from "@/components/print/custom-paper-control";
 import { FontSizeDropdown } from "@/components/print/font-size-dropdown";
 import { PaperThemePicker } from "@/components/print/paper-theme-picker";
@@ -167,7 +168,7 @@ export function PrintBasePanel({
 }) {
   const paper = value.paper ?? "a4";
   return (
-    <section className="panel space-y-4 p-5" aria-label="Shared print settings">
+    <PrintStudioSection label="Shared print settings">
       <div>
         <p className="eyebrow">Base layer</p>
         <h2 className="mt-1 font-display text-base font-semibold">Paper setup</h2>
@@ -369,6 +370,6 @@ export function PrintBasePanel({
           />
         </label>
       )}
-    </section>
+    </PrintStudioSection>
   );
 }

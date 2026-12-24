@@ -3,6 +3,7 @@ import {
   jsonFileRule,
   mathPromptSection,
   QUESTION_SCHEMA_TEXT,
+  QUESTION_COMPLETENESS_RULES,
   SAMPLE_NOTE,
   STRICT_FORMAT_RULES,
   TUTOR_RULES,
@@ -277,6 +278,8 @@ BLOCK OBJECT
 QUESTION OBJECT
 ${QUESTION_SCHEMA_TEXT}
 
+${QUESTION_COMPLETENESS_RULES}
+
 TUTOR NOTES
 ${TUTOR_RULES}
 
@@ -287,5 +290,6 @@ ${SAMPLE_MODULE_JSON}
 
 FORMAT ADHERENCE — CRITICAL
 ${STRICT_FORMAT_RULES}
+QUESTION COMPLETENESS CHECK — include every chapter, section, and requested checkpoint in the module. Audit every question and every nested property against the requirements above; fix omissions before returning the JSON.
 ${smartModeEnabled ? "The sample demonstrates the JSON shape only. The finished module's depth, structure, and completeness must follow your analysis of the source; treat length/detail only as a relative preference." : "The sample demonstrates the JSON shape only; the finished module's depth, chapter structure, and completeness must follow the brief and selected length/detail setting above."}`;
 }

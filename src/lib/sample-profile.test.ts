@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSampleProfile } from "./sample-profile";
+import { examQuestions, normalizeExam, validateExamJson } from "./exams";
 import type { CourseBlock, Question } from "./types";
 
 describe("buildSampleProfile", () => {
@@ -18,16 +19,33 @@ describe("buildSampleProfile", () => {
     expect(profile.papers.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("seeds a Proper Exam so the demo can eyeball simulated papers", () => {
-    // Visual QA (23 Dec 2026) reported zero demo exams; the seed carries
-    // the sample paper and this pins it so it cannot silently drop out.
-    expect(profile.exams.length).toBeGreaterThanOrEqual(1);
-    const sample = profile.exams.find((exam) => exam.id === "exam-sample-proper");
-    expect(sample).toBeDefined();
-    expect(sample?.sections.length).toBeGreaterThanOrEqual(1);
-    expect(
-      sample?.sections.reduce((sum, section) => sum + section.questions.length, 0),
-    ).toBeGreaterThanOrEqual(1);
+  it("seeds 25 complete, usable subject practice exams", () => {
+    expect(profile.exams).toHaveLength(25);
+    expect(new Set(profile.exams.map((exam) => exam.id)).size).toBe(25);
+    for (const exam of profile.exams) {
+      const questions = examQuestions(exam);
+      expect(questions).toHaveLength(60);
+      expect(new Set(questions.map((q) => q.id)).size).toBe(60);
+      expect(
+        new Set(questions.map((q) => q.question.trim().toLowerCase().replace(/\s+/g, " "))).size,
+      ).toBe(60);
+      expect(profile.decks.some((deck) => deck.id === exam.source?.id)).toBe(true);
+      expect(examQuestions(normalizeExam(exam)!)).toHaveLength(60);
+      const validation = validateExamJson(JSON.stringify(exam));
+      expect(validation.errors, exam.title).toEqual([]);
+      expect(validation.ok).toBe(true);
+    }
+    expect(profile.examAttempts).toHaveLength(5);
+    for (const attempt of profile.examAttempts) {
+      const exam = profile.exams.find((paper) => paper.id === attempt.examId)!;
+      expect(attempt.items).toHaveLength(60);
+      expect(attempt.items.map((item) => item.questionId)).toEqual(
+        examQuestions(exam).map((q) => q.id),
+      );
+      expect(attempt.score).toBeLessThanOrEqual(attempt.total);
+      expect(attempt.submittedAt).toBeGreaterThan(attempt.startedAt);
+      expect(attempt.startedAt).toBeGreaterThan(exam.createdAt);
+    }
   });
 
   it("has long-form course and standalone lesson content", () => {

@@ -1,4 +1,11 @@
 import {
+  PrintStudioHeader,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
+import {
   ArrowDownToLine,
   BookOpenCheck,
   Columns2,
@@ -17,7 +24,6 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
 import {
   BREAK_OPTIONS,
   COVER_OPTIONS,
@@ -363,8 +369,8 @@ export function CoursePrintStudio({
     <>
       <div className="mx-auto w-full">
         <div className="print-hide">
-          <PageHeader
-            title="Course Publishing Studio"
+          <PrintStudioHeader
+            title="Course Print"
             description="Assemble the whole course into a book set — cover, contents, lessons, assessments, practice and answers — then print it or export it as a Word document."
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -477,8 +483,8 @@ export function CoursePrintStudio({
           </div>
         )}
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-          <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
+        <PrintStudioWorkspace>
+          <PrintStudioSettings>
             {sidebarTop}
             <PrintBasePanel
               value={options}
@@ -816,31 +822,29 @@ export function CoursePrintStudio({
                 </Button>
               </div>
             </div>
-          </div>
+          </PrintStudioSettings>
 
-          <div className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-            <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-              {/* Phase 6 desk header: screen-only chrome above the sheet.
-                  print-hide, so the printed page is byte-identical. */}
-              <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
-                <p className="eyebrow">Preview desk</p>
-                <span className="chip font-mono tabular-nums">
-                  {PAPER_SIZE_OPTIONS.find((s) => s.id === options.paper)?.label} ·{" "}
-                  {options.orientation}
-                </span>
-                <span className="chip font-mono">Exactly what prints</span>
-              </div>
-              <div className="anim-fade-in">
-                <CoursePaper
-                  course={course}
-                  progress={progress}
-                  decks={linkedDecks}
-                  options={options}
-                />
-              </div>
-            </div>
+          <div className="min-w-0">
+            <PrintStudioPreview
+              detail={
+                <>
+                  {options.paper} · {options.orientation}
+                </>
+              }
+            >
+              <PrintStudioPreviewFrame>
+                <div className="anim-fade-in">
+                  <CoursePaper
+                    course={course}
+                    progress={progress}
+                    decks={linkedDecks}
+                    options={options}
+                  />
+                </div>
+              </PrintStudioPreviewFrame>
+            </PrintStudioPreview>
           </div>
-        </div>
+        </PrintStudioWorkspace>
       </div>
 
       <PrintMarketplace

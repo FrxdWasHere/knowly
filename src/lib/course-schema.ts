@@ -227,7 +227,7 @@ export function validateCourseJson(raw: string): CourseValidationResult {
     );
   }
 
-  return { ok: true, errors, warnings: warnings.slice(0, 20), course };
+  return { ok: true, errors, warnings, course };
 }
 
 export const SAMPLE_COURSE_JSON = `{

@@ -1,4 +1,10 @@
-import { jsonFileRule, QUESTION_SCHEMA_TEXT, SAMPLE_NOTE, STRICT_FORMAT_RULES } from "./prompt";
+import {
+  jsonFileRule,
+  QUESTION_COMPLETENESS_RULES,
+  QUESTION_SCHEMA_TEXT,
+  SAMPLE_NOTE,
+  STRICT_FORMAT_RULES,
+} from "./prompt";
 import { QUESTION_TYPE_DEFS } from "./question-types";
 import { SAMPLE_EXAM_JSON } from "./exams";
 import type { Course, Module } from "./types";
@@ -69,6 +75,8 @@ export function buildExamPrompt(options: ExamPromptOptions): string {
     ...types.map((d) => `- "${d.id}" — ${d.label}: ${d.hint}`),
     "",
     "Exam rules:",
+    `- Include every requested section. Each section must have a descriptive "title", meaningful "instructions", and a non-empty "questions" array. Do not merge, skip, or leave a requested section unfinished.`,
+    "- Every question must include its points and pass the complete-question requirements below; check every applicable property and nested field before returning.",
     '- Every question must be answerable from the paper alone; put any passage, table or data in "stimulus" / "stimulusTable" / "stimulusChart".',
     "- Options must be distinct; the answer must exactly match one option where options exist.",
     "- Include an explanation for every question — it becomes the answer key.",
@@ -82,11 +90,14 @@ export function buildExamPrompt(options: ExamPromptOptions): string {
     "Question schema:",
     QUESTION_SCHEMA_TEXT,
     "",
+    QUESTION_COMPLETENESS_RULES,
+    "",
     SAMPLE_NOTE,
     SAMPLE_EXAM_JSON,
     "",
     STRICT_FORMAT_RULES,
-    jsonFileRule("exam"),
+    "FINAL REQUIREMENTS AUDIT — count all exam sections and questions against the requested totals, then check every section and every question property. Repair all missing titles, instructions, questions, points, answer data, explanations, and nested fields before returning JSON.",
+    jsonFileRule("knowly-exam.json"),
   ]
     .filter(Boolean)
     .join("\n");

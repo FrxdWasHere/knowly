@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BookOpenCheck,
   CheckCircle2,
+  Copy,
   Download,
   FileJson,
   Layers,
@@ -35,6 +36,7 @@ import {
   type BulkImportSummary,
 } from "@/lib/bulk-import";
 import { cheatSheetStats, validateCheatSheetJson } from "@/lib/cheat-sheets";
+import { copyText } from "@/lib/clipboard";
 import { examStats, validateExamJson } from "@/lib/exams";
 import { validateCourseJson } from "@/lib/course-schema";
 import { detectImportKind, type ImportKind } from "@/lib/import-detect";
@@ -95,21 +97,40 @@ const BULK_STATUS_LABELS: Record<BulkEntryStatus, string> = {
 
 function ProblemList({ errors, warnings }: { errors: string[]; warnings: string[] }) {
   if (!errors.length && !warnings.length) return null;
+  const copyAll = async () => {
+    const text = [
+      errors.length
+        ? `ERRORS (${errors.length})\n${errors.map((error) => `- ${error}`).join("\n")}`
+        : "",
+      warnings.length
+        ? `WARNINGS (${warnings.length})\n${warnings.map((warning) => `- ${warning}`).join("\n")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    if (await copyText(text)) toast.success("All import issues copied");
+    else toast.error("Couldn't copy the import issues");
+  };
+
   return (
     <div className="space-y-2">
+      <header className="flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => void copyAll()}>
+          <Copy className="size-3.5" /> Copy all
+        </Button>
+      </header>
       {errors.length > 0 && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-destructive">
             <XCircle className="size-3.5" />
             {errors.length} thing{errors.length === 1 ? "" : "s"} to fix
           </p>
-          <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs leading-5 text-destructive/90">
-            {errors.slice(0, 12).map((error, index) => (
+          <ul className="mt-2 space-y-1 text-xs leading-5 text-destructive/90">
+            {errors.map((error, index) => (
               <li key={index} className="rounded-md bg-background/40 px-2 py-1 font-mono">
                 {error}
               </li>
             ))}
-            {errors.length > 12 && <li className="px-2 py-1">+{errors.length - 12} more</li>}
           </ul>
         </div>
       )}
@@ -119,13 +140,12 @@ function ProblemList({ errors, warnings }: { errors: string[]; warnings: string[
             <AlertTriangle className="size-3.5" />
             {warnings.length} warning{warnings.length === 1 ? "" : "s"}
           </p>
-          <ul className="mt-2 max-h-32 space-y-1 overflow-auto text-xs leading-5 text-warning/90">
-            {warnings.slice(0, 8).map((warning, index) => (
+          <ul className="mt-2 space-y-1 text-xs leading-5 text-warning/90">
+            {warnings.map((warning, index) => (
               <li key={index} className="rounded-md bg-background/40 px-2 py-1">
                 {warning}
               </li>
             ))}
-            {warnings.length > 8 && <li className="px-2 py-1">+{warnings.length - 8} more</li>}
           </ul>
         </div>
       )}
@@ -432,6 +452,12 @@ export function ImportPanel() {
   const bulkMode = bulkEntries.length > 0;
   const bulkReady = bulkEntries.filter((entry) => entry.status === "ready").length;
   const bulkProcessed = bulkProcessedCount(bulkEntries);
+  const bulkIssueText = bulkEntries
+    .flatMap((entry) => [
+      ...entry.errors.map((error) => `${entry.fileName} — ERROR: ${error}`),
+      ...entry.warnings.map((warning) => `${entry.fileName} — WARNING: ${warning}`),
+    ])
+    .join("\n");
   const bulkHasQuestionPacks = bulkEntries.some(
     (entry) => entry.kind === "questions" && entry.status === "ready",
   );
@@ -922,6 +948,20 @@ export function ImportPanel() {
                     </select>
                   </Field>
                 )}
+                {bulkIssueText && (
+                  <header className="flex justify-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        if (await copyText(bulkIssueText)) toast.success("All batch issues copied");
+                        else toast.error("Couldn't copy the batch issues");
+                      }}
+                    >
+                      <Copy className="size-3.5" /> Copy all issues
+                    </Button>
+                  </header>
+                )}
                 {/* Divider rows on the panel surface — no boxes sticking
                     out against the background in dark mode. */}
                 <ul ref={bulkListRef} className="divide-y divide-border">
@@ -959,26 +999,16 @@ export function ImportPanel() {
                                 : " · creates a new deck"
                               : ""}
                           </p>
-                          {entry.errors.slice(0, 3).map((error, index) => (
+                          {entry.errors.map((error, index) => (
                             <p key={index} className="mt-1 text-xs leading-5 text-destructive">
                               {error}
                             </p>
                           ))}
-                          {entry.errors.length > 3 && (
-                            <p className="mt-1 text-xs leading-5 text-destructive">
-                              +{entry.errors.length - 3} more
-                            </p>
-                          )}
-                          {entry.warnings.slice(0, 2).map((warning, index) => (
+                          {entry.warnings.map((warning, index) => (
                             <p key={index} className="mt-1 text-xs leading-5 text-warning">
                               {warning}
                             </p>
                           ))}
-                          {entry.warnings.length > 2 && (
-                            <p className="mt-1 text-xs leading-5 text-warning">
-                              +{entry.warnings.length - 2} more
-                            </p>
-                          )}
                         </div>
                         {!bulkBusy && entry.status !== "imported" && (
                           <button

@@ -33,6 +33,9 @@ import type { KeyboardEventHandler, PointerEventHandler } from "react";
 export interface DashboardPanelChrome {
   /** Visual position in the grid (applied as an inline `order` style). */
   order: number;
+  /** Show layout controls while the dashboard is being customized. */
+  editing?: boolean;
+  sectioned?: boolean;
   /** Grid span classes for the panel's effective width. */
   spanClass: string;
   /** Manual height steps; omitted when the panel uses its natural height. */
@@ -114,31 +117,27 @@ export const DEFAULT_DASHBOARD_ORDER: readonly DashboardPanelId[] = [
   "duels",
 ];
 
-/** Default Metro-style tile widths on the dashboard's 12-column desktop grid.
- * The four KPI tiles (goal/level/due/streak) take 3 each — one full row.
- * At 2 they were ~185px at 1440px wide: titles truncated to "To…", the
- * progress ring squeezed the figures into one-word lines, and the streak
- * heatmap shrank to illegibility (23 Dec 2026 visual QA). */
+/** Default widths give reading lists more room and group related panels into rows. */
 export const DEFAULT_PANEL_SPANS: Readonly<Record<DashboardPanelId, { md: 1 | 2; xl: number }>> = {
   launcher: { md: 2, xl: 5 },
   srs: { md: 2, xl: 4 },
   continue: { md: 2, xl: 7 },
   goal: { md: 1, xl: 3 },
   "exam-readiness": { md: 2, xl: 4 },
-  subjects: { md: 2, xl: 3 },
+  subjects: { md: 1, xl: 4 },
   level: { md: 1, xl: 3 },
   streak: { md: 1, xl: 3 },
   due: { md: 1, xl: 3 },
-  activity: { md: 2, xl: 3 },
-  weak: { md: 2, xl: 2 },
-  decks: { md: 2, xl: 3 },
-  courses: { md: 2, xl: 3 },
-  papers: { md: 1, xl: 3 },
-  achievements: { md: 1, xl: 3 },
-  stats: { md: 1, xl: 3 },
-  schedule: { md: 2, xl: 3 },
-  notebooks: { md: 2, xl: 3 },
-  league: { md: 1, xl: 3 },
+  activity: { md: 1, xl: 6 },
+  weak: { md: 1, xl: 6 },
+  decks: { md: 1, xl: 4 },
+  courses: { md: 1, xl: 4 },
+  papers: { md: 1, xl: 4 },
+  achievements: { md: 1, xl: 4 },
+  stats: { md: 1, xl: 6 },
+  schedule: { md: 1, xl: 4 },
+  notebooks: { md: 1, xl: 4 },
+  league: { md: 1, xl: 6 },
   "social-feed": { md: 1, xl: 6 },
   duels: { md: 1, xl: 6 },
 };

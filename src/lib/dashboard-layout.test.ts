@@ -79,12 +79,11 @@ describe("resolveDashboardLayout", () => {
     expect(resolved.manualSpans.size).toBe(0);
   });
 
-  it("uses the Metro tile spans for the opening, KPI, and content bands", () => {
+  it("groups the opening, metrics, and content into balanced rows", () => {
     expect(DEFAULT_PANEL_SPANS.launcher.xl).toBe(5);
     expect(DEFAULT_PANEL_SPANS.continue.xl).toBe(7);
     expect(DEFAULT_PANEL_SPANS.goal.xl).toBe(3);
     expect(DEFAULT_PANEL_SPANS.level.xl).toBe(3);
-    expect(DEFAULT_PANEL_SPANS.decks.xl).toBe(3);
     expect(DEFAULT_PANEL_SPANS.continue.xl + DEFAULT_PANEL_SPANS.launcher.xl).toBe(12);
     expect(
       DEFAULT_PANEL_SPANS.goal.xl +
@@ -93,23 +92,22 @@ describe("resolveDashboardLayout", () => {
         DEFAULT_PANEL_SPANS.streak.xl,
     ).toBe(12);
     expect(
-      DEFAULT_PANEL_SPANS["exam-readiness"].xl +
-        DEFAULT_PANEL_SPANS.subjects.xl +
-        DEFAULT_PANEL_SPANS.activity.xl +
-        DEFAULT_PANEL_SPANS.weak.xl,
+      DEFAULT_PANEL_SPANS.srs.xl +
+        DEFAULT_PANEL_SPANS["exam-readiness"].xl +
+        DEFAULT_PANEL_SPANS.subjects.xl,
     ).toBe(12);
+    expect(DEFAULT_PANEL_SPANS.activity.xl + DEFAULT_PANEL_SPANS.weak.xl).toBe(12);
     expect(
       DEFAULT_PANEL_SPANS.decks.xl +
         DEFAULT_PANEL_SPANS.courses.xl +
-        DEFAULT_PANEL_SPANS.schedule.xl +
-        DEFAULT_PANEL_SPANS.notebooks.xl,
+        DEFAULT_PANEL_SPANS.schedule.xl,
     ).toBe(12);
     expect(
-      DEFAULT_PANEL_SPANS.papers.xl +
-        DEFAULT_PANEL_SPANS.achievements.xl +
-        DEFAULT_PANEL_SPANS.stats.xl +
-        DEFAULT_PANEL_SPANS.league.xl,
+      DEFAULT_PANEL_SPANS.notebooks.xl +
+        DEFAULT_PANEL_SPANS.papers.xl +
+        DEFAULT_PANEL_SPANS.achievements.xl,
     ).toBe(12);
+    expect(DEFAULT_PANEL_SPANS.stats.xl + DEFAULT_PANEL_SPANS.league.xl).toBe(12);
     expect(DEFAULT_PANEL_SPANS["social-feed"].xl + DEFAULT_PANEL_SPANS.duels.xl).toBe(12);
   });
 
@@ -228,8 +226,8 @@ describe("panelSpanClass", () => {
   it("keeps each panel's shipped classes when it has no manual span", () => {
     expect(panelSpanClass("launcher", 5, false)).toBe("md:col-span-2 xl:col-span-5");
     expect(panelSpanClass("goal", 2, false)).toBe("xl:col-span-2");
-    expect(panelSpanClass("subjects", 3, false)).toBe("md:col-span-2 xl:col-span-3");
-    expect(panelSpanClass("weak", 2, false)).toBe("md:col-span-2 xl:col-span-2");
+    expect(panelSpanClass("subjects", 4, false)).toBe("xl:col-span-4");
+    expect(panelSpanClass("weak", 6, false)).toBe("xl:col-span-6");
     expect(panelSpanClass("continue", 7, false)).toBe("md:col-span-2 xl:col-span-7");
   });
 

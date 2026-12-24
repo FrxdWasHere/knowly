@@ -50,7 +50,8 @@ function SocialWidget({
   /** Grid position, width and drag/resize handles from the dashboard layout. */
   chrome: DashboardPanelChrome;
 }) {
-  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps);
+  const { ref, heightSteps } = useDashboardHeightSteps(chrome.heightSteps, Boolean(chrome.editing));
+  const Title = chrome.sectioned ? "h3" : "h2";
   return (
     <section
       ref={ref}
@@ -58,61 +59,63 @@ function SocialWidget({
       data-dashboard-height-steps={heightSteps}
       style={
         {
-          order: chrome.order,
+          order: chrome.sectioned ? undefined : chrome.order,
           height: chrome.heightSteps === undefined ? undefined : `${chrome.heightSteps * 24}px`,
         } as React.CSSProperties
       }
       className={cn(
-        "dashboard-widget panel group relative min-w-0 p-4 transition-shadow",
+        "dashboard-widget group relative min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5",
         chrome.spanClass,
         chrome.heightSteps !== undefined && "dashboard-widget-resizable",
         chrome.dragging && "pointer-events-none z-20 opacity-60 shadow-float",
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="dashboard-widget-header mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            {...chrome.gripProps}
-            className="hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
-          >
-            <GripVertical className="size-4" />
-          </button>
-          <h2 className="eyebrow flex min-w-0 items-center gap-2.5">
-            <span className="icon-tile size-8 bg-primary/10 text-primary">
-              <Icon className="size-4" aria-hidden />
-            </span>
+          {chrome.editing && (
+            <button
+              type="button"
+              {...chrome.gripProps}
+              className="hit-44-sm -ml-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:cursor-grabbing "
+            >
+              <GripVertical className="size-4" />
+            </button>
+          )}
+          <Title className="flex min-w-0 items-center gap-2 font-display text-base font-semibold tracking-tight text-foreground">
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="truncate">{title}</span>
-          </h2>
+          </Title>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {chrome.manualSize && (
+          {chrome.editing && chrome.manualSize && (
             <button
               type="button"
               aria-label={`Reset ${title} to auto size`}
               title="Reset to auto size"
               onClick={chrome.onResetSize}
-              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground "
             >
               <RotateCcw className="size-3.5" />
             </button>
           )}
-          <button
-            aria-label={`Hide ${title} widget`}
-            onClick={() => onHide(id)}
-            className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
-          >
-            <EyeOff className="size-3.5" />
-          </button>
+          {chrome.editing && (
+            <button
+              aria-label={`Hide ${title} widget`}
+              onClick={() => onHide(id)}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground opacity-100 transition-colors hover:bg-surface-2 hover:text-foreground "
+            >
+              <EyeOff className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
       <section className="dashboard-widget-body">{children}</section>
-      {chrome.resizeProps && (
+      {chrome.editing && chrome.resizeProps && (
         <button
           type="button"
           {...chrome.resizeProps}
-          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground pointer-events-none opacity-0 transition-opacity hover:bg-surface-2 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 xl:grid"
+          className="hit-44-sm absolute bottom-1.5 right-1.5 hidden size-6 cursor-nwse-resize touch-none place-items-center rounded-full text-muted-foreground hover:bg-surface-2 xl:grid"
         >
           <span className="block size-2.5 border-b-2 border-r-2 border-current" aria-hidden />
         </button>

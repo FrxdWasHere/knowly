@@ -48,7 +48,6 @@ import {
   ChatHeaderBar,
   ChatMemberList,
   ChatMessageList,
-  ChatRail,
   ChatThreadList,
   StudyRoomList,
   groupTileColor,
@@ -1543,39 +1542,29 @@ function ChatPage() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Far-left rail: DM home, conversations, study rooms, create. */}
-          <ChatRail
-            threads={threads}
-            myId={myId ?? ""}
-            profiles={profiles}
-            selectedId={selectedId}
-            isUnread={isUnread}
-            onSelectThread={(threadId) => void openThread(threadId)}
-            onHome={() => goHome()}
-            homeSelected={selectedId === null && selectedRoomCode === null && !roomHubOpen}
-            onCreateGroup={() => setShowGroupForm((v) => !v)}
-            studyRooms={myRooms.map((entry) => entry.room)}
-            selectedRoomCode={selectedRoomCode}
-            onOpenStudyRoom={(room) => selectRoom(room)}
-          />
-
           {/* Second column: conversation list, rooms, friends, new group. */}
           <div
             className={cn(
-              "flex w-full min-w-0 flex-col border-r border-border bg-surface-2/50 lg:w-72 lg:shrink-0",
+              "flex w-full min-w-0 flex-col border-r border-border bg-surface-2 lg:w-64 lg:shrink-0",
               somethingSelected && "hidden lg:flex",
             )}
           >
             <div className="shrink-0 px-3.5 pb-2 pt-4">
-              <h1 className="mb-3 font-display text-xl font-bold tracking-tight">Chat</h1>
+              <button
+                type="button"
+                onClick={() => goHome()}
+                className="mb-3 flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left font-display text-lg font-semibold hover:text-primary"
+              >
+                <MessageCircle className="size-5 text-primary" aria-hidden /> Chat
+              </button>
               <div className="relative">
                 <Input
                   type="search"
                   value={threadQuery}
                   onChange={(event) => setThreadQuery(event.target.value)}
-                  placeholder="Find or start a conversation"
+                  placeholder="Find a conversation"
                   aria-label="Find a conversation"
-                  className="rounded-full pr-10"
+                  className="rounded-lg pr-10"
                 />
                 <span
                   className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-muted-foreground"
@@ -1650,8 +1639,7 @@ function ChatPage() {
                 <h3 className="eyebrow px-2 pb-2">Message a friend</h3>
                 {friendProfiles.length === 0 ? (
                   <p className="px-2 py-2 text-sm leading-6 text-muted-foreground">
-                    No friends yet — add friends from the Friends page first, then you can message
-                    them here.
+                    Add friends to start a direct message.
                   </p>
                 ) : (
                   <ul className="space-y-0.5">
@@ -1838,7 +1826,7 @@ function ChatPage() {
           {/* Main center area: thread, room, or hub. */}
           <div
             className={cn(
-              "relative flex min-w-0 flex-1 flex-col bg-background",
+              "relative flex min-w-0 flex-1 flex-col bg-surface",
               !somethingSelected && "hidden lg:flex",
             )}
           >
@@ -1852,12 +1840,15 @@ function ChatPage() {
               <StudyRoomsHubPane onOpenRoom={(room) => selectRoom(room)} />
             ) : !selected ? (
               <div className="flex flex-1 items-center justify-center px-6 py-10">
-                <div className="empty-state w-full max-w-md">
-                  <span className="icon-tile size-14 bg-primary/10 text-primary" aria-hidden>
+                <section className="flex w-full max-w-md flex-col items-center gap-3 text-center text-muted-foreground">
+                  <span
+                    className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary"
+                    aria-hidden
+                  >
                     <MessageCircle className="size-6" />
                   </span>
                   <h2 className="font-display text-xl font-semibold tracking-tight text-foreground">
-                    Pick a chat to read it
+                    Your conversations
                   </h2>
                   <p className="text-sm leading-6">
                     {threads.length > 0
@@ -1881,7 +1872,7 @@ function ChatPage() {
                       <Plus className="size-4" aria-hidden /> New group chat
                     </Button>
                   </div>
-                </div>
+                </section>
               </div>
             ) : (
               <>

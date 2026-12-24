@@ -1,3 +1,10 @@
+import {
+  PrintStudioHeader,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
 import { Printer, Shuffle } from "lucide-react";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ExamPaper } from "@/components/exam/exam-paper";
@@ -107,97 +114,113 @@ export function ProperExamPrintStudio({
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
-      <div className="space-y-4 print:hidden">
-        {sidebarTop}
-        <PrintBasePanel
-          value={base}
-          onPatch={onPatch}
-          scalePt={10}
-          idPrefix="proper-exam"
-          capabilities={{
-            spacing: true,
-            includeAnswerKey: true,
-            columns: true,
-            palette: false,
-            printStyle: false,
-          }}
-        />
-        <section className="panel p-5" aria-label="Exam print options">
-          <p className="eyebrow">Exam only</p>
-          <h2 className="mt-1 font-display text-base font-semibold">Paper options</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {stats.sections} sections · {stats.questions} questions · {stats.points} marks. Light
-            paper in every app mode. Answers shuffle on the printed paper; reprints with the same
-            seed match the key.
-          </p>
-          <div className="mt-4 space-y-2">
-            <Label htmlFor="proper-exam-columns">Exam-specific question layout</Label>
-            <Select
-              value={examColumns === null ? "shared" : String(examColumns)}
-              onValueChange={changeExamColumns}
-            >
-              <SelectTrigger id="proper-exam-columns" className="min-h-11 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="shared">Use shared setting</SelectItem>
-                <SelectItem value="1">Single column</SelectItem>
-                <SelectItem value="2">Two columns</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs leading-5 text-muted-foreground">
-              Override the shared column setting for this exam; applies to the questions and answer
-              key.
+    <>
+      <PrintStudioHeader
+        title="Exam Print"
+        description={`${exam.title} · ${stats.sections} sections · ${stats.questions} questions`}
+        action={
+          <Button onClick={() => window.print()}>
+            <Printer /> Print / Save as PDF
+          </Button>
+        }
+      />
+      <PrintStudioWorkspace>
+        <PrintStudioSettings>
+          {sidebarTop}
+          <PrintBasePanel
+            value={base}
+            onPatch={onPatch}
+            scalePt={10}
+            idPrefix="proper-exam"
+            capabilities={{
+              spacing: true,
+              includeAnswerKey: true,
+              columns: true,
+              palette: false,
+              printStyle: false,
+            }}
+          />
+          <section className="panel p-5" aria-label="Exam print options">
+            <p className="eyebrow">Exam only</p>
+            <h2 className="mt-1 font-display text-base font-semibold">Paper options</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {stats.sections} sections · {stats.questions} questions · {stats.points} marks. Light
+              paper in every app mode. Answers shuffle on the printed paper; reprints with the same
+              seed match the key.
             </p>
-          </div>
-          <Button
-            variant="outline"
-            className="mt-4 min-h-11 w-full"
-            onClick={() =>
-              setSeedNonce((n) => {
-                const next = n + 1;
-                try {
-                  window.localStorage.setItem(`knowly.exam-print-seed.${exam.id}`, String(next));
-                } catch {
-                  // Storage unavailable (private mode): seed still applies this session.
-                }
-                return next;
-              })
-            }
-          >
-            <Shuffle className="size-4" /> Reshuffle answers
-          </Button>
-          <Button className="mt-3 min-h-11 w-full" onClick={() => window.print()}>
-            <Printer className="size-4" /> Print / save PDF
-          </Button>
-        </section>
-      </div>
-      <div className="preview-stage dot-grid-soft rounded-[28px] border border-border bg-surface-2/50 p-4 sm:p-8 print:border-0 print:bg-white print:p-0">
-        <style>{pageCss}</style>
-        <div
-          className="proper-exam-sheet mx-auto bg-white print:max-w-none"
-          style={
-            {
-              maxWidth: dims.width,
-              padding: `${marginsPx.top}px ${marginsPx.right}px ${marginsPx.bottom}px ${marginsPx.left}px`,
-              fontSize: `${base.fontSizePt ?? 10}pt`,
-              lineHeight: 1 + (base.spacing / 100) * 0.3,
-              "--proper-exam-density": base.spacing / 100,
-            } as CSSProperties
+            <div className="mt-4 space-y-2">
+              <Label htmlFor="proper-exam-columns">Exam-specific question layout</Label>
+              <Select
+                value={examColumns === null ? "shared" : String(examColumns)}
+                onValueChange={changeExamColumns}
+              >
+                <SelectTrigger id="proper-exam-columns" className="min-h-11 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="shared">Use shared setting</SelectItem>
+                  <SelectItem value="1">Single column</SelectItem>
+                  <SelectItem value="2">Two columns</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Override the shared column setting for this exam; applies to the questions and
+                answer key.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="mt-4 min-h-11 w-full"
+              onClick={() =>
+                setSeedNonce((n) => {
+                  const next = n + 1;
+                  try {
+                    window.localStorage.setItem(`knowly.exam-print-seed.${exam.id}`, String(next));
+                  } catch {
+                    // Storage unavailable (private mode): seed still applies this session.
+                  }
+                  return next;
+                })
+              }
+            >
+              <Shuffle className="size-4" /> Reshuffle answers
+            </Button>
+          </section>
+        </PrintStudioSettings>
+        <PrintStudioPreview
+          detail={
+            <>
+              {stats.questions} questions · {stats.points} marks
+            </>
           }
         >
-          <ExamPaper
-            exam={{ ...exam, theme: base.theme }}
-            answers={{}}
-            mode="paper"
-            layout="academic"
-            columns={columns}
-            showAnswerKey={base.includeAnswerKey}
-            seed={`print-${exam.id}-${seedNonce}`}
-          />
-        </div>
-      </div>
-    </div>
+          <PrintStudioPreviewFrame>
+            <style>{pageCss}</style>
+            <div
+              className="proper-exam-sheet mx-auto bg-white print:max-w-none"
+              style={
+                {
+                  maxWidth: dims.width,
+                  padding: `${marginsPx.top}px ${marginsPx.right}px ${marginsPx.bottom}px ${marginsPx.left}px`,
+                  fontSize: `${base.fontSizePt ?? 10}pt`,
+                  lineHeight: 1 + (base.spacing / 100) * 0.3,
+                  "--proper-exam-density": base.spacing / 100,
+                } as CSSProperties
+              }
+            >
+              <ExamPaper
+                exam={{ ...exam, theme: base.theme }}
+                answers={{}}
+                mode="paper"
+                layout="standard"
+                columns={columns}
+                showAnswerKey={base.includeAnswerKey}
+                seed={`print-${exam.id}-${seedNonce}`}
+              />
+            </div>
+          </PrintStudioPreviewFrame>
+        </PrintStudioPreview>
+      </PrintStudioWorkspace>
+    </>
   );
 }

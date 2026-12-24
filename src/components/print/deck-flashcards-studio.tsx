@@ -1,3 +1,10 @@
+import {
+  PrintStudioHeader,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
 import { Link } from "@tanstack/react-router";
 import {
   FileDown,
@@ -13,7 +20,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
 import {
   CUSTOM_PAPER_DEFAULT,
   FONT_SCALE_OPTIONS,
@@ -1310,8 +1316,8 @@ export function DeckFlashcardsStudio({
     <>
       <div ref={studioRef} className="mx-auto w-full">
         <div className="print-hide">
-          <PageHeader
-            title="Flashcards studio"
+          <PrintStudioHeader
+            title="Flashcard Print"
             description={`${deck.title} · ${filteredCards} card${filteredCards === 1 ? "" : "s"} selected · ${filteredSheets} page${filteredSheets === 1 ? "" : "s"}.`}
             action={
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1418,8 +1424,8 @@ export function DeckFlashcardsStudio({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] print:block">
-            <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
+          <PrintStudioWorkspace>
+            <PrintStudioSettings>
               {sidebarTop}
               <PrintBasePanel
                 value={options}
@@ -2039,63 +2045,61 @@ export function DeckFlashcardsStudio({
                   </Button>
                 </div>
               </div>
-            </div>
+            </PrintStudioSettings>
 
-            <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1 print:static print:max-h-none print:overflow-visible print:pr-0">
-              <div className="preview-stage dot-grid-soft min-w-0 rounded-[28px] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-                {/* Phase 6 desk header: screen-only chrome above the sheet.
-                  print-hide, so the printed page is byte-identical. */}
-                <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <p className="eyebrow">Preview desk</p>
-                  <span className="chip font-mono tabular-nums">
-                    {filteredCards} selected · {filteredSheets} page
-                    {filteredSheets === 1 ? "" : "s"}
-                  </span>
-                  <span className="chip font-mono">Exactly what prints</span>
-                </div>
-                {filteredCards === 0 ? (
-                  <div className="panel mx-auto max-w-lg p-8 text-center">
-                    <Layers className="mx-auto size-8 text-muted-foreground" />
-                    <h1 className="mt-4 font-display text-xl font-semibold">
-                      No cards match this filter
-                    </h1>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Try a different subset or question type — nothing in this deck is due, missed
-                      or bookmarked right now.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="anim-fade-in relative">
-                    {rasterizing && (
-                      <div
-                        role="progressbar"
-                        aria-label="Flattening sheets"
-                        aria-valuemin={0}
-                        aria-valuemax={rasterProgress?.total ?? filteredSheets}
-                        aria-valuenow={rasterProgress?.done ?? 0}
-                        className="print-hide absolute inset-0 z-10 space-y-3 rounded-2xl bg-surface/80 p-6 transition-paper"
-                      >
-                        <div className="skeleton h-5 w-2/5" />
-                        <div className="skeleton h-4 w-3/5" />
-                        <div className="skeleton h-40 w-full" />
-                        <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                          {rasterProgress
-                            ? `Flattening sheet ${Math.min(rasterProgress.done + 1, rasterProgress.total)} of ${rasterProgress.total}…`
-                            : `Flattening ${filteredSheets} sheet${filteredSheets === 1 ? "" : "s"}…`}
-                        </p>
-                      </div>
-                    )}
-                    <DeckFlashcardsPaper
-                      deck={deck}
-                      options={{ ...options, paper }}
-                      printImagePages={imagePages}
-                      now={renderNow}
-                    />
-                  </div>
-                )}
-              </div>
+            <div className="min-w-0">
+              <PrintStudioPreview
+                detail={
+                  <>
+                    {filteredCards} cards · {filteredSheets} sheets
+                  </>
+                }
+              >
+                <PrintStudioPreviewFrame>
+                  {filteredCards === 0 ? (
+                    <div className="panel mx-auto max-w-lg p-8 text-center">
+                      <Layers className="mx-auto size-8 text-muted-foreground" />
+                      <h1 className="mt-4 font-display text-xl font-semibold">
+                        No cards match this filter
+                      </h1>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Try a different subset or question type — nothing in this deck is due,
+                        missed or bookmarked right now.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="anim-fade-in relative">
+                      {rasterizing && (
+                        <div
+                          role="progressbar"
+                          aria-label="Flattening sheets"
+                          aria-valuemin={0}
+                          aria-valuemax={rasterProgress?.total ?? filteredSheets}
+                          aria-valuenow={rasterProgress?.done ?? 0}
+                          className="print-hide absolute inset-0 z-10 space-y-3 rounded-2xl bg-surface/80 p-6 transition-paper"
+                        >
+                          <div className="skeleton h-5 w-2/5" />
+                          <div className="skeleton h-4 w-3/5" />
+                          <div className="skeleton h-40 w-full" />
+                          <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                            {rasterProgress
+                              ? `Flattening sheet ${Math.min(rasterProgress.done + 1, rasterProgress.total)} of ${rasterProgress.total}…`
+                              : `Flattening ${filteredSheets} sheet${filteredSheets === 1 ? "" : "s"}…`}
+                          </p>
+                        </div>
+                      )}
+                      <DeckFlashcardsPaper
+                        deck={deck}
+                        options={{ ...options, paper }}
+                        printImagePages={imagePages}
+                        now={renderNow}
+                      />
+                    </div>
+                  )}
+                </PrintStudioPreviewFrame>
+              </PrintStudioPreview>
             </div>
-          </div>
+          </PrintStudioWorkspace>
         )}
       </div>
 

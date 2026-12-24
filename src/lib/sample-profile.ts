@@ -21,7 +21,7 @@ import type { PaperRecord, PaperSitting } from "./papers";
 import type { BinderLabel } from "./labels";
 import type { TimetableSlot } from "./timetable";
 import type { CheatSheet } from "./cheat-sheets";
-import { buildSampleExam } from "./exams";
+import { buildSampleExamAttempts, buildSampleExams } from "./sample-exams";
 import type { NotebookBundle } from "./notes/types";
 import { buildSampleSocial } from "./sample-social";
 import { buildSampleNotebooks } from "./sample-notebooks";
@@ -120832,10 +120832,12 @@ quizResult(
 
   /* -------------------------------------------------------- bundle */
 
+  const decks = [deckBio, deckChem, deckSpan, deckHist, deckStats, deckPhysics, deckEarth, deckAlgebra2, deckGeometry, deckEnglish10, deckWorldHist, deckGeography, deckCivics, deckEconomics, deckProgramming, deckHealth, deckMusic, deckEnvironment, deckFrench, deckPsych, deckArt, deckDrama, deckBusiness, deckAnatomy, deckAstronomy];
+  const exams = buildSampleExams(decks, now);
   return {
     version: 8,
     onboardingComplete: true,
-    decks: [deckBio, deckChem, deckSpan, deckHist, deckStats, deckPhysics, deckEarth, deckAlgebra2, deckGeometry, deckEnglish10, deckWorldHist, deckGeography, deckCivics, deckEconomics, deckProgramming, deckHealth, deckMusic, deckEnvironment, deckFrench, deckPsych, deckArt, deckDrama, deckBusiness, deckAnatomy, deckAstronomy],
+    decks,
     courses: [courseBio, courseChem, courseStats, coursePhysics, courseEarth, courseAlgebra2, courseGeometry, courseEnglish10, courseWorldHist, courseGeography, courseCivics, courseEconomics, courseProgramming, courseHealth, courseMusic, courseEnvironment, courseFrench, coursePsych, courseArt, courseDrama, courseBusiness, courseAnatomy, courseAstronomy],
     courseProgress,
     modules,
@@ -120853,8 +120855,8 @@ quizResult(
     papers,
     readingHighlights,
     cheatSheets,
-    exams: [buildSampleExam(now)],
-    examAttempts: [],
+    exams,
+    examAttempts: buildSampleExamAttempts(exams, now),
   };
 }
 

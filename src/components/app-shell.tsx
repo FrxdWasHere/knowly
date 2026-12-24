@@ -1549,6 +1549,8 @@ function CourseMobileBar({
  * Page chrome (Bound Edition): a short coral rule, an optional mono
  * eyebrow, a large tight display title, a calm description, and actions
  * resting on the same baseline — closed by a hairline, not an ink rule.
+ * Responsive contract: below xl the title and actions stack; at xl the
+ * title keeps a 20rem floor while the non-shrinking action group wraps.
  * Existing callers pass title/description/action exactly as before;
  * `eyebrow` is an optional addition for later surface phases.
  */
@@ -1566,8 +1568,8 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="anim-fade-up mb-5 flex flex-col gap-2.5 border-b-2 border-foreground pb-4 sm:mb-6 sm:gap-3 xl:flex-row xl:items-end xl:justify-between xl:gap-5">
-      <div className="min-w-0 flex-1">
+    <div className="anim-fade-up mb-5 flex flex-col gap-2.5 border-b-2 border-foreground pb-4 sm:mb-6 sm:gap-3 xl:flex-row xl:flex-wrap xl:items-end xl:justify-between xl:gap-5">
+      <div className="min-w-0 flex-1 xl:min-w-80">
         <span aria-hidden className="mb-2.5 block h-1.5 w-14 rounded-full bg-primary" />
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="break-words font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] sm:text-5xl">
@@ -1580,7 +1582,7 @@ export function PageHeader({
         )}
       </div>
       {action && (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:max-w-[55%] xl:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:max-w-[55%] xl:shrink-0 xl:justify-end">
           {action}
         </div>
       )}

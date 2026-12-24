@@ -1,8 +1,14 @@
+import {
+  PrintStudioHeader,
+  PrintStudioWorkspace,
+  PrintStudioPreview,
+  PrintStudioPreviewFrame,
+  PrintStudioSettings,
+} from "@/components/print/print-studio-layout";
 import { FileDown, Printer, RotateCcw } from "lucide-react";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/app-shell";
 import {
   CheatSheetSheet,
   cheatSheetDocxSpacing,
@@ -88,7 +94,7 @@ function Pill({
 export function CheatSheetPrintStudio({
   sheet,
   sidebarTop,
-  headerTitle = "Cheat Sheet Print Studio",
+  headerTitle = "Cheat Sheet Print",
   headerDescription = "A dense reference card, not a notebook: short sections, tight key points, one page to print. Pick a paper size, theme and style, then print it or save it as a Word file.",
   headerExtraActions,
   editIntro,
@@ -240,7 +246,7 @@ export function CheatSheetPrintStudio({
   return (
     <>
       <div className="print-hide">
-        <PageHeader
+        <PrintStudioHeader
           title={headerTitle}
           description={headerDescription}
           action={
@@ -258,8 +264,8 @@ export function CheatSheetPrintStudio({
         />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
-        <div className="space-y-6 self-start print-hide lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 lg:pb-1">
+      <PrintStudioWorkspace>
+        <PrintStudioSettings>
           {sidebarTop}
           <PrintBasePanel
             value={printOptions}
@@ -569,43 +575,41 @@ export function CheatSheetPrintStudio({
               <div className="space-y-4 border-t border-border pt-4">{editSections}</div>
             )}
           </div>
-        </div>
+        </PrintStudioSettings>
 
-        <div className="cheat-sheet-preview min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <div className="preview-stage dot-grid-soft min-w-0 rounded-[calc(var(--radius)+2px)] border border-border bg-surface-2/50 p-6 print:border-0 sm:p-8">
-            {/* Phase 6 desk header: screen-only chrome above the sheet.
-                  print-hide, so the printed page is byte-identical. */}
-            <div className="print-hide mb-5 flex flex-wrap items-center justify-between gap-2">
-              <p className="eyebrow">Preview desk</p>
-              <span className="chip font-mono tabular-nums">
-                {PAPER_SIZE_OPTIONS.find((s) => s.id === printOptions.paper)?.label} ·{" "}
-                {printOptions.orientation} · {printOptions.columns} col
-              </span>
-              <span className="chip font-mono">Exactly what prints</span>
-            </div>
-            <div className="anim-fade-in">
-              <CheatSheetSheet
-                sheet={sheet}
-                theme={printOptions.theme}
-                palette={printOptions.palette}
-                printStyle={printOptions.printStyle}
-                marginMm={printOptions.marginMm}
-                margins={printOptions.margins}
-                customPaper={printOptions.customPaper}
-                paper={printOptions.paper}
-                orientation={printOptions.orientation}
-                columns={printOptions.columns}
-                spacing={printOptions.spacing}
-                fontSize={printOptions.fontSize}
-                fontSizePt={printOptions.fontSizePt}
-                compact={printOptions.compact}
-                autoScale={printOptions.autoScale}
-                onFitChange={setMeasuredFit}
-              />
-            </div>
-          </div>
+        <div className="cheat-sheet-preview min-w-0">
+          <PrintStudioPreview
+            detail={
+              <>
+                {printOptions.paper} · {printOptions.orientation}
+              </>
+            }
+          >
+            <PrintStudioPreviewFrame>
+              <div className="anim-fade-in">
+                <CheatSheetSheet
+                  sheet={sheet}
+                  theme={printOptions.theme}
+                  palette={printOptions.palette}
+                  printStyle={printOptions.printStyle}
+                  marginMm={printOptions.marginMm}
+                  margins={printOptions.margins}
+                  customPaper={printOptions.customPaper}
+                  paper={printOptions.paper}
+                  orientation={printOptions.orientation}
+                  columns={printOptions.columns}
+                  spacing={printOptions.spacing}
+                  fontSize={printOptions.fontSize}
+                  fontSizePt={printOptions.fontSizePt}
+                  compact={printOptions.compact}
+                  autoScale={printOptions.autoScale}
+                  onFitChange={setMeasuredFit}
+                />
+              </div>
+            </PrintStudioPreviewFrame>
+          </PrintStudioPreview>
         </div>
-      </div>
+      </PrintStudioWorkspace>
 
       <PrintMarketplace
         open={marketplaceOpen}

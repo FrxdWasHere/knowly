@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AppPage } from "@/components/app-page";
 import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
+import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
 
 import { AutoChoice } from "@/components/auto-choice";
@@ -13,12 +14,10 @@ import { LengthDetailControl } from "@/components/length-detail-control";
 import { SmartModeToggle } from "@/components/smart-mode-toggle";
 import { SourceFileUpload } from "@/components/source-file-upload";
 import { PageHeader } from "@/components/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { downloadOrShare } from "@/lib/download-or-share";
 import { openImportPanel } from "@/lib/import-panel";
 import { buildModulePrompt } from "@/lib/module-prompt";
 import { useSmartMode } from "@/hooks/useSmartMode";
@@ -433,92 +432,15 @@ function ModulePrompter() {
           </div>
         </div>
 
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold">Your instructions, ready to copy</h3>
-            <Badge variant="outline">Outputs one JSON file</Badge>
-          </div>
-          <div>
-            <p className="max-w-[52ch] text-xs leading-5 text-muted-foreground">
-              What your AI will read — exactly this text, nothing hidden. Knowly doesn&apos;t send
-              it anywhere; you copy or download it for the AI you already use.
-            </p>
-            <div className="mt-2.5">
-              <PromptTransparency prompt={prompt} />
-            </div>
-          </div>
-          <div className="panel border-t-4 border-t-primary/50 p-6">
-            <Textarea
-              value={prompt}
-              readOnly
-              className="min-h-[34rem] font-mono text-xs leading-6"
-              spellCheck={false}
-            />
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button onClick={copyPrompt} disabled={smartMode.isLoading || needsFileProcessing}>
-                <Wand2 className="size-4" /> Copy instructions
-              </Button>
-              <Button
-                variant="outline"
-                disabled={smartMode.isLoading || needsFileProcessing}
-                onClick={async () => {
-                  const result = await downloadOrShare(
-                    new Blob([prompt], { type: "text/plain" }),
-                    "knowly-module-prompt.txt",
-                  );
-                  if (result !== "cancelled")
-                    toast.success(
-                      result === "shared"
-                        ? "Prompt file shared"
-                        : result === "downloaded"
-                          ? "Prompt file downloaded"
-                          : "Download requested — if no file saved, use Copy instead",
-                    );
-                }}
-              >
-                <Download className="size-4" aria-hidden /> Download .txt
-              </Button>
-            </div>
-          </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Save the JSON the AI writes as a file, then bring it back through{" "}
-            <button
-              type="button"
-              onClick={() => openImportPanel({ kind: "module" })}
-              className="text-primary underline"
-            >
-              Import a module
-            </button>
-            . Knowly checks every block and checkpoint before it joins your library.
-          </p>
-        </div>
+        <PromptStudioOutput
+          prompt={prompt}
+          fileName="knowly-module-prompt.txt"
+          outputFileName="knowly-module.json"
+          kind="module"
+          disabled={smartMode.isLoading || needsFileProcessing}
+          onCopy={() => void copyPrompt()}
+        />
       </div>
     </AppPage>
-  );
-}
-
-/**
- * Prompt transparency strip (AI Elements / prompt-kit vocabulary,
- * reimplemented; 21st AI Composer 52982 "what the model will read"
- * pattern): honest counts only — characters and words are exact, the
- * token figure is labelled a rough estimate. No generation happens
- * here; the learner copies or downloads the text for their own AI.
- */
-function PromptTransparency({ prompt }: { prompt: string }) {
-  const words = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
-  const roughTokens = Math.ceil(prompt.length / 4);
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Prompt size">
-      <span className="chip font-mono tabular-nums">
-        {prompt.length.toLocaleString()} characters
-      </span>
-      <span className="chip font-mono tabular-nums">{words.toLocaleString()} words</span>
-      <span
-        className="chip font-mono tabular-nums"
-        title="Rough estimate only — every model counts differently"
-      >
-        ~{roughTokens.toLocaleString()} tokens (rough)
-      </span>
-    </div>
   );
 }

@@ -21,11 +21,10 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
     <>
       <span
         className={cn(
-          "icon-tile relative size-12 border border-border text-ink shadow-sheet transition-paper group-hover:-translate-y-0.5 group-hover:shadow-lift group-active:translate-y-0 group-active:shadow-sheet sm:size-14",
-          icon.tone,
+          "relative grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary",
         )}
       >
-        <Icon className="size-5 sm:size-6" aria-hidden />
+        <Icon className="size-4" aria-hidden />
         {icon.id === "review" && dueCount != null && dueCount > 0 && (
           <span
             className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-sheet"
@@ -35,9 +34,7 @@ function TileBody({ icon, dueCount }: { icon: LauncherIconDef; dueCount?: number
           </span>
         )}
       </span>
-      <span className="mt-1.5 break-words w-full text-center text-xs font-medium leading-tight text-muted-foreground transition-colors group-hover:text-foreground">
-        {icon.label}
-      </span>
+      <span className="min-w-0 truncate text-sm font-medium text-foreground">{icon.label}</span>
     </>
   );
 }
@@ -51,14 +48,10 @@ export function LauncherGrid({
   dueCount?: number;
 }) {
   return (
-    <div
-      role="list"
-      aria-label="Quick launch"
-      className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5"
-    >
+    <div role="list" aria-label="Quick launch" className="launcher-grid grid grid-cols-2 gap-1">
       {icons.map((icon) => {
         const sharedClass =
-          "group press flex min-h-11 w-full flex-col items-center rounded-2xl px-1 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+          "group flex min-h-11 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
         const body = <TileBody icon={icon} dueCount={dueCount} />;
         return (
           <div key={icon.id} role="listitem">

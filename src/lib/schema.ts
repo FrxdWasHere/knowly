@@ -676,7 +676,7 @@ export function validateDeckJson(raw: string): ValidationResult {
     );
   }
 
-  return { ok: true, errors, warnings: warnings.slice(0, 12), deck };
+  return { ok: true, errors, warnings, deck };
 }
 
 export const SAMPLE_DECK_JSON = `{
@@ -1113,7 +1113,7 @@ export function validateQuestionsJson(
   return {
     ok: true,
     errors,
-    warnings: warnings.slice(0, 12),
+    warnings,
     questions,
     deckTitle: parsed.data.deckTitle,
   };

@@ -5,6 +5,7 @@ import {
   jsonFileRule,
   mathPromptSection,
   STRICT_FORMAT_RULES,
+  QUESTION_COMPLETENESS_RULES,
 } from "./prompt";
 import { SAMPLE_COURSE_JSON } from "./course-schema";
 import { CONTENT_BLOCK_PROMPT_TEXT } from "./content-blocks";
@@ -386,6 +387,8 @@ ${ASSESSMENT_SHAPE}
 QUESTION OBJECT — every question uses this shape
 ${QUESTION_SCHEMA_TEXT}
 
+${QUESTION_COMPLETENESS_RULES}
+
 TUTOR NOTES — pre-written inside every question
 ${TUTOR_RULES}
 
@@ -398,6 +401,7 @@ FORMAT ADHERENCE — CRITICAL
 ${STRICT_FORMAT_RULES}
 
 QUESTION RULES
+- Every course checkpoint, quiz question, and final-exam question must pass the complete-question requirements above. Review every object and nested field before returning the file.
 - multiple-choice: 2–6 options; the answer must exactly match one option.
 - multiple-select: 3–6 options, at least two entries in "correctOptions", and at least one distractor; every correct entry must exactly match an option.
 - true-false: answer must be "true" or "false".
@@ -406,7 +410,8 @@ QUESTION RULES
 - matching: provide 2+ {left, right} pairs; no answer needed.
 - word-bank: use ___ for each blank, provide "blanks" in order and a "wordBank" with distractors.
 - Always include an explanation and a concept label.
-- Put each checkpoint question beside the concept it tests; the question and its explanation must be answerable from that lesson's teaching.`;
+- Put each checkpoint question beside the concept it tests; the question and its explanation must be answerable from that lesson's teaching.
+- Preserve every requested module, lesson, section, quiz, and final-exam section. Do not omit or leave any requested section empty, and include the full requested question count in each lesson.`;
 }
 
 export function buildCourseLessonPrompt(
@@ -456,13 +461,15 @@ In prose markdown, callout and example blocks, select one or two of the most imp
 QUESTION OBJECT — every question uses this shape
 ${QUESTION_SCHEMA_TEXT}
 
+${QUESTION_COMPLETENESS_RULES}
+
 TUTOR NOTES — pre-written inside every question
 ${TUTOR_RULES}
 
 FULL SAMPLE — one complete lesson (shape only, write your own content)
 ${SAMPLE_LESSON_JSON}
 
-Write ${Math.max(1, o.questionsPerLesson)} checkpoint questions with explanations and concept labels.
+Write ${Math.max(1, o.questionsPerLesson)} checkpoint questions with explanations and concept labels. The lesson must contain the full requested question count, and every question must pass the complete-question requirements above with all applicable properties and nested fields filled in.
 Use markdown in content fields. No markdown fences around the JSON.
 ${mathPromptSection(o).trim()}`;
 }

@@ -131,7 +131,7 @@ export function validateModuleJson(raw: string): ModuleValidationResult {
     );
   }
 
-  return { ok: true, errors, warnings: warnings.slice(0, 20), module };
+  return { ok: true, errors, warnings, module };
 }
 
 /** Serialise a stored module into the shareable JSON shape validateModuleJson accepts. */

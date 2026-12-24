@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 import type { Exam, ExamAttemptItem } from "@/lib/exams";
 import { examTotalPoints } from "@/lib/exams";
 import { documentThemeStyle } from "@/lib/document-themes";
@@ -54,15 +54,10 @@ export function ExamPaper({
   columns?: 1 | 2;
 }) {
   const theme = exam.theme ?? "classic";
-  const style = useMemo(() => {
-    const documentStyle = documentThemeStyle(theme, mode === "paper" ? "paper" : "screen");
-    if (layout !== "academic") return documentStyle;
-    return {
-      ...documentStyle,
-      "--document-body-font": 'Georgia, Cambria, "Times New Roman", serif',
-      "--document-heading-font": 'Georgia, Cambria, "Times New Roman", serif',
-    } as CSSProperties;
-  }, [theme, mode, layout]);
+  const style = useMemo(
+    () => documentThemeStyle(theme, mode === "paper" ? "paper" : "screen"),
+    [theme, mode],
+  );
   const total = examTotalPoints(exam);
   const itemById = new Map((items ?? []).map((i) => [i.questionId, i]));
   let number = 0;
@@ -90,7 +85,7 @@ export function ExamPaper({
       >
         {layout === "academic" ? (
           <div className="exam-academic-masthead flex items-center justify-between gap-3 border-b pb-2 text-[0.68em] font-semibold uppercase tracking-[0.16em]">
-            <span>Knowly · Learning Paper</span>
+            <span>Knowly · Exam paper</span>
             <span>{exam.subject || "Exam paper"}</span>
           </div>
         ) : (
@@ -110,7 +105,7 @@ export function ExamPaper({
         <h1
           className={cn(
             "mt-3 text-3xl font-bold leading-tight",
-            layout === "academic" && "mt-2 text-2xl font-semibold",
+            layout === "academic" && "mt-3 text-3xl font-semibold tracking-tight",
           )}
           style={{ fontFamily: "var(--document-heading-font)" }}
         >
@@ -119,7 +114,7 @@ export function ExamPaper({
         <div
           className={cn(
             "mt-4 grid gap-2 text-left text-sm sm:grid-cols-3",
-            layout === "academic" && "mt-2 gap-x-4 gap-y-1 text-xs",
+            layout === "academic" && "mt-3 gap-x-4 gap-y-1 text-xs",
           )}
         >
           <p>
@@ -177,7 +172,7 @@ export function ExamPaper({
           >
             Instructions
           </h2>
-          <p className={cn("mt-1 whitespace-pre-line", layout === "academic" && "italic")}>
+          <p className={cn("mt-1 whitespace-pre-line", layout === "academic" && "leading-relaxed")}>
             {exam.instructions}
           </p>
         </section>
@@ -193,7 +188,7 @@ export function ExamPaper({
             className={cn(
               "flex items-baseline justify-between gap-3 px-3 py-2 text-lg font-bold",
               layout === "academic" &&
-                "border-b border-current/70 px-0 py-1 text-sm font-semibold uppercase tracking-wide",
+                "border-b px-0 py-1.5 text-base font-semibold tracking-tight",
               "[break-after:avoid]",
             )}
             style={{

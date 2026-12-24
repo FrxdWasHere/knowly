@@ -159,8 +159,8 @@ export const DOCUMENT_THEME_DESIGNS = {
     "#fcf9f3",
     "#ffffff",
     "#1b1610",
-    "#fcf9f3",
     "#ffffff",
+    "#faf7f2",
     "#1b1610",
     KNOWLY_SANS,
     KNOWLY_DISPLAY_FONT,
@@ -1155,7 +1155,7 @@ export function documentThemeStyle(
   let page = mode === "paper" ? selected.paperPage : selected.screenPage;
   let surface = mode === "paper" ? selected.paperSurface : selected.screenSurface;
   let ink = mode === "paper" ? selected.paperInk : selected.screenInk;
-  let pattern = selected.pagePattern;
+  let pattern = mode === "paper" && theme === "classic" ? "none" : selected.pagePattern;
   let highlightBg = highlight.background;
   let highlightInk = highlight.foreground;
   // Dark app: the sheet is not a box at all (Fred, 16 Dec 2026: "the
@@ -1287,7 +1287,7 @@ export function documentThemeStyle(
     "--document-heading-font": selected.headingFont,
     "--document-line-height": selected.lineHeight,
     "--document-paragraph-gap": selected.paragraphGap,
-    "--document-title-rule": `${theme === "classic" ? "3px" : "2px"} ${selected.titleRule} var(--document-accent)`,
+    "--document-title-rule": `${theme === "classic" && mode !== "paper" ? "3px" : "2px"} ${selected.titleRule} var(--document-accent)`,
     // Neo-brutalist extras (classic carries them; other themes get inert
     // values so consumers can use the vars unconditionally).
     "--document-accent-2": theme === "classic" ? (darkApp ? "#c4a1f5" : "#8a4ada") : documentAccent,
@@ -1296,13 +1296,15 @@ export function documentThemeStyle(
       theme === "classic"
         ? "linear-gradient(90deg, var(--document-accent) 0 42%, var(--document-brand-lemon) 42% 72%, var(--document-accent-2) 72% 100%)"
         : "none",
-    "--document-rule-width": theme === "classic" ? "3px" : "2px",
+    "--document-rule-width": theme === "classic" && mode !== "paper" ? "3px" : "2px",
     "--document-shadow":
-      theme === "classic"
-        ? darkApp
-          ? "4px 4px 0 rgba(252, 249, 243, 0.28)"
-          : "4px 4px 0 #1b1610"
-        : "none",
+      mode === "paper"
+        ? "none"
+        : theme === "classic"
+          ? darkApp
+            ? "4px 4px 0 rgba(252, 249, 243, 0.28)"
+            : "4px 4px 0 #1b1610"
+          : "none",
     "--document-mono-font": KNOWLY_MONO_FONT,
     // Flat-block pair for banners/chips. Light: ink block, page text.
     // Dark app: a deep tinted block with light text — inverting the ink

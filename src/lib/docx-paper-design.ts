@@ -349,7 +349,8 @@ export function resolveDocxDesign(input: {
 
   const { theme, palette } = resolveThemePalette(input.theme, input.palette);
   const interior = getDocumentThemeDesign(theme.id);
-  const rawAccent = palette?.accent ?? safeFallback ?? theme.accent;
+  const rawAccent =
+    palette?.accent ?? (theme.id === "classic" ? theme.accent : (safeFallback ?? theme.accent));
   const accent = readableAccent(rawAccent, "#3b5bdb");
   const soft = palette?.soft ?? mixHex(rawAccent, WHITE, 0.92);
   const border = palette?.border ?? mixHex(rawAccent, WHITE, 0.74);
