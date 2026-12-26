@@ -3,6 +3,7 @@
   "private": true,
   "version": "6.0.0",
   "description": "A local-first study workspace for decks, structured courses and handwritten notebooks.",
+  "main": "electron/main.cjs",
   "sideEffects": false,
   "type": "module",
   "license": "CC-BY-NC-SA-4.0",
@@ -22,7 +23,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
-    "generate:sample-data": "tsx scripts/generate-sample-data.ts"
+    "generate:sample-data": "tsx scripts/generate-sample-data.ts",
+    "electron:dev": "electron .",
+    "electron:build": "electron-builder --mac dmg --universal"
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.26",
@@ -81,6 +84,8 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "electron": "43.10.1",
+    "electron-builder": "26.18.0",
     "eslint": "^9.32.0",
     "eslint-plugin-prettier": "^5.2.6",
     "eslint-plugin-react-hooks": "^5.2.0",
@@ -93,5 +98,40 @@
     "typescript-eslint": "^8.56.1",
     "vite": "^8.0.16",
     "vitest": "^5.0.5"
+  },
+  "build": {
+    "appId": "com.FrxdWasHere.knowly",
+    "productName": "Knowly",
+    "asar": true,
+    "files": [
+      "electron/**",
+      "dist/client/**",
+      "package.json"
+    ],
+    "protocols": [
+      {
+        "name": "Knowly",
+        "schemes": [
+          "knowly"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "src-tauri/icons/icon.icns",
+      "minimumSystemVersion": "12.0",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Knowly ${version}"
+    }
   }
 }
