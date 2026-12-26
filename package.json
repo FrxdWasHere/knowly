@@ -106,7 +106,8 @@
     "files": [
       "electron/**",
       "dist/client/**",
-      "package.json"
+      "package.json",
+      "!node_modules/**"
     ],
     "protocols": [
       {
@@ -132,6 +133,7 @@
     },
     "dmg": {
       "title": "Knowly ${version}"
-    }
+    },
+    "npmRebuild": false
   }
 }
