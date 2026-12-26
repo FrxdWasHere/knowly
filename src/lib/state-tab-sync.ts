@@ -57,7 +57,14 @@ function handleMessage(event: MessageEvent): void {
 function ensureChannel(): BroadcastChannel | null {
   if (!supported()) return null;
   if (!channel) {
-    channel = new window.BroadcastChannel(STATE_SYNC_CHANNEL);
+    try {
+      channel = new window.BroadcastChannel(STATE_SYNC_CHANNEL);
+    } catch {
+      // WKWebView on the tauri:// origin can throw synchronously from
+      // the constructor even when the API exists; tab sync is an
+      // enhancement, never a boot dependency.
+      return null;
+    }
     channel.addEventListener("message", handleMessage);
   }
   return channel;
