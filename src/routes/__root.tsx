@@ -21,6 +21,7 @@ import { IosInstallSheet } from "@/components/ios-install-sheet";
 import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
+import { LEGACY_POLYFILL_SCRIPT } from "@/lib/legacy-polyfills";
 import { shouldFillRuntimeCache, watchServiceWorkerUpdates } from "@/lib/service-worker-update";
 import { installDesktopZoom } from "@/lib/desktop-zoom";
 import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
@@ -109,6 +110,18 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             ? "Knowly was updated while this tab was open. Reloading to get the latest version…"
             : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
+        {/* Desktop has no visible console, so a boot crash there is
+            undiagnosable from the UI alone (Monterey WKWebView, Dec
+            2026). Show the raw message in the Tauri shell only; the
+            web keeps the generic copy. */}
+        {typeof window !== "undefined" &&
+        Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) &&
+        error instanceof Error &&
+        error.message ? (
+          <p className="mt-3 break-words font-mono text-xs text-muted-foreground">
+            {error.name}: {error.message}
+          </p>
+        ) : null}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button
             onClick={() => {
@@ -198,6 +211,7 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body suppressHydrationWarning>

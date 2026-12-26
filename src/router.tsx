@@ -1,3 +1,6 @@
+// Must evaluate before the route tree: Astryx Theme (rendered by the
+// root route) calls Object.hasOwn, absent on Safari <15.4 WKWebView.
+import "@/lib/legacy-polyfills";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";

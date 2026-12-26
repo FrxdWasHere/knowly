@@ -1,7 +1,7 @@
 # macOS + Android release builds for Knowly (report items 147 + 148).
 #
 # What it builds:
-#   macOS   -> unsigned .dmg (Apple Silicon only, first)  (macos-latest)
+#   macOS   -> unsigned .dmg (universal: Apple Silicon + Intel)  (macos-latest)
 #   Android -> .apk (aarch64) — signed release APK on tags when the
 #              keystore secrets exist, debug APK otherwise (ubuntu-24.04)
 #
@@ -10,8 +10,9 @@
 # call (1 Dec 2026): no per-commit builds; he doesn't need binaries
 # right after a commit and can build locally if urgent.
 #
-# macOS (item 147): Apple-Silicon-only first — universal only on
-# evidence someone needs Intel. The bundle block in
+# macOS (item 147): universal build — Fred's Intel iMac (macOS 12
+# Monterey) is the evidence someone needs Intel; an arm64-only DMG
+# cannot launch there at all. The bundle block in
 # src-tauri/tauri.conf.json sets category "Education" and
 # minimumSystemVersion "11.0" (macOS 11 Big Sur in practice); the
 # .dmg is UNSIGNED, so other Macs show a Gatekeeper warning
@@ -64,7 +65,7 @@ env:
 
 jobs:
   macos:
-    name: macOS (.dmg, Apple Silicon)
+    name: macOS (.dmg, universal)
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -81,6 +82,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -90,10 +92,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Tauri build (macOS, Apple Silicon)
-        run: npm run desktop:build
-        # Apple-Silicon-only first (report item 147): the runner is
-        # Apple Silicon, so the default target is aarch64-apple-darwin.
+      - name: Tauri build (macOS, universal)
+        run: npm run desktop:build -- --target universal-apple-darwin
+        # Universal (report item 147): the runner is Apple Silicon, so
+        # the explicit target is what adds the x86_64 slice Intel Macs
+        # need.
         # No sidecar: the 5.2 static build needs none — beforeBuildCommand
         # runs `npm run build` with TAURI_ENV_PLATFORM set, so the SPA
         # lands in dist/client. Bundle targets "all": macOS -> .dmg.
@@ -101,14 +104,14 @@ jobs:
       - name: List bundles
         shell: bash
         run: |
-          ls -la src-tauri/target/release/bundle/dmg/ 2>/dev/null || true
+          ls -la src-tauri/target/universal-apple-darwin/release/bundle/dmg/ 2>/dev/null || true
 
       - name: Smoke test — mount DMG + launch (best-effort)
         continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
-          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -n 1)
+          dmg=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -n 1)
           echo "Mounting $dmg"
           hdiutil attach "$dmg" -nobrowse -quiet
           trap 'hdiutil detach /Volumes/Knowly -quiet 2>/dev/null || true; pkill -f "Knowly.app" 2>/dev/null || true' EXIT
@@ -133,7 +136,7 @@ jobs:
         with:
           name: knowly-macos-${{ github.sha }}
           path: |
-            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
 
