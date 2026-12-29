@@ -41,6 +41,22 @@ export const FORGE_SOURCE_KINDS: { id: ForgeSourceKind; label: string }[] = [
 /** Hard cap on source text folded into a prompt; truncation is announced. */
 export const FORGE_SOURCE_CHAR_CAP = 60_000;
 
+/**
+ * Clamp a forge numeric field to its sane range. Non-finite input (a
+ * cleared field, "abc") falls back instead of flowing NaN into a prompt;
+ * fractional input floors. Forge inputs clamp on blur and builders clamp
+ * again, so the number on screen and the number in the prompt agree.
+ */
+export function clampForgeNumber(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
 export interface ForgeBaseState {
   /** working title for the thing being made */
   title: string;

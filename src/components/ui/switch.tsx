@@ -16,12 +16,17 @@ const Switch = React.forwardRef<
     disabled?: boolean;
     id?: string;
     className?: string;
+    /** Required: an unnamed switch announces only on/off (audit A1). */
     "aria-label": string;
+    "aria-describedby"?: string;
+    "aria-invalid"?: boolean;
   }
 >(({ checked = false, onCheckedChange, disabled, id, className, ...props }, ref) => (
   <AstryxSwitch
     ref={ref}
     id={id}
+    aria-describedby={props["aria-describedby"]}
+    aria-invalid={props["aria-invalid"]}
     label={props["aria-label"]}
     isLabelHidden
     value={checked}

@@ -39,9 +39,9 @@ import { PauseCardButton } from "@/components/srs/pause-card-button";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { checkAnswer, formatDuration, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices, hintEliminableOptions } from "@/lib/question-display";
+import { shuffleInteractiveDisplay, hintEliminableOptions } from "@/lib/question-display";
 import { firstAttemptPerQuestion, xpForAnswer } from "@/lib/gamification";
-import { gradeFromOutcome, capRetryGrade } from "@/lib/srs";
+import { gradeFromOutcome, capRetryGrade, capRevealedGrade } from "@/lib/srs";
 import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import { isInsideDialog } from "@/lib/keyboard-ownership";
 import {
@@ -206,7 +206,11 @@ function RoundsSession() {
 
   const [input, setInput] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<null | { correct: boolean; ungraded?: boolean }>(null);
+  const [feedback, setFeedback] = useState<null | {
+    correct: boolean;
+    ungraded?: boolean;
+    revealed?: boolean;
+  }>(null);
   const [revealed, setRevealed] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
   const [eliminated, setEliminated] = useState<string[]>([]);
@@ -237,7 +241,7 @@ function RoundsSession() {
   // Grading stays by option text (checkAnswer in commit), so the display
   // copy grades identically.
   const displayQuestion = useMemo(
-    () => (question ? shuffleQuestionChoices(question) : question),
+    () => (question ? shuffleInteractiveDisplay(question) : question),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [question?.id, qi],
   );
@@ -354,13 +358,20 @@ function RoundsSession() {
       // session, decided by its first attempt. The retry still appears in
       // the recap list, but it earns no XP and records no path progress.
       const isRetry = againGraded.current.has(question.id);
+      // Reveal-before-submit: the answer was seen before grading, so the
+      // SRS grade is capped at "hard" and no XP is earned (flashcards
+      // exempt — reveal-then-self-mark is their flow). Typed input is
+      // frozen at reveal, so a correct entry was typed unseen.
+      const revealedBeforeSubmit = revealed && question.type !== "flashcard";
       const grade = gradeFromOutcome(outcome, record.timeMs, {
         type: question.type,
         // A hint (or an explanation, which reveals the answer) means the
         // answer was given away — never an "easy" grade (#28).
-        hintUsed: eliminated.length > 0 || showHintText,
+        hintUsed: eliminated.length > 0 || showHintText || revealedBeforeSubmit,
       });
-      const cappedGrade = grade ? capRetryGrade(grade, isRetry) : null;
+      const cappedGrade = grade
+        ? capRetryGrade(capRevealedGrade(grade, revealedBeforeSubmit, question.type), isRetry)
+        : null;
       if (grade === "again") againGraded.current.add(question.id);
       if (cappedGrade) reviewQuestion(deck.id, question.id, cappedGrade);
       // A skip is "not now", not a wrong answer (#23): it must not clear
@@ -379,7 +390,7 @@ function RoundsSession() {
 
       const nextCombo = ungraded ? combo : outcome === "correct" ? combo + 1 : 0;
       const gained =
-        isRetry || outcome === "skip"
+        isRetry || outcome === "skip" || revealedBeforeSubmit
           ? 0
           : Math.round(xpForAnswer(record, combo) * modeMeta.xpMultiplier);
 
@@ -388,7 +399,7 @@ function RoundsSession() {
       setCombo(nextCombo);
       setBestCombo((b) => Math.max(b, nextCombo));
       setXp((x) => x + gained);
-      setFeedback({ correct: outcome === "correct", ungraded });
+      setFeedback({ correct: outcome === "correct", ungraded, revealed: revealedBeforeSubmit });
 
       if (outcome === "incorrect") {
         setHearts((h) => Math.max(0, h - 1));
@@ -411,6 +422,7 @@ function RoundsSession() {
       isBoss,
       modeMeta.xpMultiplier,
       question,
+      revealed,
       reviewQuestion,
       selectedActivity,
       selectedStage,
@@ -582,13 +594,13 @@ function RoundsSession() {
         const digit = ["1", "2", "3", "4"].indexOf(e.key);
         if (digit >= 0) {
           const optionsVisible = !thinkFirst || optionsShown || revealed;
-          if (question.type === "multiple-choice" && optionsVisible) {
+          if (question.type === "multiple-choice" && optionsVisible && !revealed) {
             const option = displayQuestion?.options?.[digit];
             if (option && !eliminated.includes(option)) {
               setSelected(option);
               commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
             }
-          } else if (question.type === "true-false" && optionsVisible && digit < 2) {
+          } else if (question.type === "true-false" && optionsVisible && !revealed && digit < 2) {
             const option = digit === 0 ? "true" : "false";
             setSelected(option);
             commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
@@ -1358,7 +1370,7 @@ function RoundsSession() {
                 return (
                   <li key={`${option}-${optionIndex}`}>
                     <button
-                      disabled={!!feedback || eliminated.includes(option)}
+                      disabled={!!feedback || revealed || eliminated.includes(option)}
                       onClick={() => {
                         setSelected(option);
                         commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
@@ -1404,7 +1416,7 @@ function RoundsSession() {
                 return (
                   <button
                     key={option}
-                    disabled={!!feedback}
+                    disabled={!!feedback || revealed}
                     onClick={() => {
                       setSelected(option);
                       commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
@@ -1436,12 +1448,14 @@ function RoundsSession() {
                 aria-label="Your answer"
                 ref={answerInput}
                 value={input}
-                disabled={!!feedback}
+                disabled={!!feedback || revealed}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
-                    if (!revealed) reveal();
-                    else if (feedback) advance();
+                    if (feedback) advance();
+                    else if (input.trim() && question.type !== "flashcard")
+                      commit(checkAnswer(question, input) ? "correct" : "incorrect", input);
+                    else if (!revealed) reveal();
                   }
                 }}
                 placeholder={
@@ -1450,7 +1464,7 @@ function RoundsSession() {
                     : "Type your answer and press Enter…"
                 }
               />
-              {["fill-blank", "short-answer"].includes(question.type) && revealed && !feedback && (
+              {["fill-blank", "short-answer"].includes(question.type) && !feedback && (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     className="min-h-[44px]"
@@ -1509,7 +1523,9 @@ function RoundsSession() {
                 <p className="mt-2 font-display text-lg font-semibold leading-snug">
                   <MathText text={displayAnswer(question)} />
                 </p>
-                {question.type === "flashcard" && (
+                {(question.type === "flashcard" ||
+                  question.type === "multiple-choice" ||
+                  question.type === "true-false") && (
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <Button
                       variant="destructive"
@@ -1536,9 +1552,11 @@ function RoundsSession() {
               title={
                 feedback.ungraded
                   ? "Self-marked — not graded here"
-                  : feedback.correct
-                    ? "Correct"
-                    : "Not quite"
+                  : feedback.correct && feedback.revealed
+                    ? "Correct — after reveal (grade capped, no XP)"
+                    : feedback.correct
+                      ? "Correct"
+                      : "Not quite"
               }
               description={
                 feedback.ungraded ? (
@@ -1663,14 +1681,6 @@ function RoundsSession() {
                   <Heart /> Out of hearts
                 </Button>
               )}
-              {question.type !== "multiple-choice" &&
-                question.type !== "true-false" &&
-                question.type !== "flashcard" &&
-                ["short-answer", "fill-blank"].includes(question.type) && (
-                  <Button variant="outline" className="min-h-[44px]" onClick={() => commit("skip")}>
-                    <SkipForward /> Skip
-                  </Button>
-                )}
             </div>
           )}
 

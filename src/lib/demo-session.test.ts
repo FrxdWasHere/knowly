@@ -13,11 +13,13 @@ import {
   clearDemoSocialOnRealAuthEvent,
   exitDemoSession,
   getDemoSessionProfile,
+  isDemoNetworkGateActive,
   isDemoSessionStored,
   notifyDemoSessionChanged,
 } from "./demo-session";
 import {
   demoUpdateMyProfile,
+  hasStoredAuthSession,
   getDemoSocial,
   isDemoSocialActive,
   loadDemoSocial,
@@ -215,5 +217,24 @@ describe("clearDemoSocialOnRealAuthEvent (item 96)", () => {
     clearDemoSocialOnRealAuthEvent("SIGNED_IN");
     clearDemoSocialOnRealAuthEvent("SIGNED_OUT");
     expect(isDemoSessionStored()).toBe(false);
+  });
+});
+
+describe("demo network gate", () => {
+  it("is active with a demo dataset and no stored session", () => {
+    loadDemoSocial(seed());
+    expect(hasStoredAuthSession()).toBe(false);
+    expect(isDemoNetworkGateActive()).toBe(true);
+  });
+
+  it("a stored Supabase session disables the gate (real account wins)", () => {
+    loadDemoSocial(seed());
+    storage.setItem("sb-project-auth-token", '{"access_token":"x"}');
+    expect(hasStoredAuthSession()).toBe(true);
+    expect(isDemoNetworkGateActive()).toBe(false);
+  });
+
+  it("no demo dataset, no gate", () => {
+    expect(isDemoNetworkGateActive()).toBe(false);
   });
 });

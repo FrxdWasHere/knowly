@@ -19,7 +19,6 @@ import { discardCorruptState, loadCorruptState, useKnowly } from "@/store/knowly
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
-import { unlockDeveloperMode } from "@/lib/developer-mode";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import {
@@ -358,9 +357,11 @@ function LoginPage() {
       return;
     }
     if (!ownsDemo()) return;
-    updateSettings({ developerMode: true });
+    // Trying the demo must not silently grant developer mode: the sample
+    // profile ships with it off, and we keep it off explicitly so a demo
+    // workspace never inherits dev tools the user didn't ask for.
+    updateSettings({ developerMode: false });
     completeOnboarding();
-    unlockDeveloperMode();
     // The demo session starts here: the auth layer re-reads the demo
     // dataset and presents Alex as signed in (no login prompts).
     notifyDemoSessionChanged();
@@ -559,7 +560,11 @@ function LoginPage() {
   );
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-background">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="relative min-h-dvh overflow-hidden bg-background"
+    >
       {/* Animated paper texture behind everything; the form itself sits
           on a solid sheet, so fields and errors never fight it. */}
       <PaperTexture calm={state.settings.potatoMode || state.settings.reducedMotion} fixed />

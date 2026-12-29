@@ -151,6 +151,28 @@ export const ASSERTION_REASON_VERDICTS = [
   "Both false",
 ] as const;
 
+/**
+ * Case-insensitive option uniqueness (the 27 Dec duplicate-option lesson):
+ * grading, shuffling and answer-keying all identify an option by its text,
+ * so "Punctuation" and "punctuation" in one list are the same option twice
+ * and break every surface that keys by text. Every options-bearing branch
+ * must call this — including parts and both two-tier tiers.
+ */
+function assertUniqueOptions(
+  options: readonly string[] | undefined,
+  label: string,
+  i: number,
+  errors: string[],
+): void {
+  if (!options?.length) return;
+  if (options.some((option) => !option.trim())) {
+    errors.push(`questions[${i}]: ${label} options cannot be blank.`);
+  }
+  if (new Set(options.map((option) => option.trim().toLowerCase())).size !== options.length) {
+    errors.push(`questions[${i}]: ${label} options must be unique (case-insensitively).`);
+  }
+}
+
 /** Turns a validated raw payload into a Question, collecting per-type problems. */
 function buildQuestion(
   q: RawQuestion,
@@ -358,6 +380,7 @@ function buildQuestion(
           errors.push(
             `questions[${i}]: part ${part.label || pi + 1}'s correct answer isn't one of its options.`,
           );
+        assertUniqueOptions(part.options, `part ${part.label || pi + 1}`, i, errors);
       });
       answer = (q.parts ?? []).map((part) => part.answer).join(" | ");
       break;
@@ -384,6 +407,9 @@ function buildQuestion(
         errors.push(`questions[${i}]: table-interpretation needs a stimulusTable.`);
       if (q.type === "chart-reading" && !q.stimulusChart)
         errors.push(`questions[${i}]: chart-reading needs a stimulusChart.`);
+      // error-spotting options are sentence segments: still keyed by text
+      // for grading, so case-variant duplicates are just as ambiguous.
+      assertUniqueOptions(q.options, q.type, i, errors);
       break;
     }
     case "computation": {
@@ -436,6 +462,8 @@ function buildQuestion(
         errors.push(`questions[${i}]: two-tier tier 1 needs options containing the answer.`);
       if (!q.tier2 || !q.tier2.options.includes(q.tier2.answer))
         errors.push(`questions[${i}]: two-tier needs tier2 with its answer among its options.`);
+      assertUniqueOptions(q.options, "two-tier tier 1", i, errors);
+      assertUniqueOptions(q.tier2?.options, "two-tier tier 2", i, errors);
       break;
     }
     case "grid-selection": {

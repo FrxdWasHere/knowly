@@ -391,7 +391,7 @@ export function ModuleMarkdownText({
   } | null>(null);
   const rehypePlugins = useMemo(
     () => [
-      [rehypeKatex, { maxSize: 20, maxExpand: 500 }] as never,
+      [rehypeKatex, { maxSize: 20, maxExpand: 500, output: "htmlAndMathml" }] as never,
       createReadingHighlightPlugin(
         highlights,
         suggestedHighlights,

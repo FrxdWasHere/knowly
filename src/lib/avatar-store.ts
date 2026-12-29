@@ -86,8 +86,23 @@ export async function saveAvatar(dataUrl: string | null): Promise<void> {
       request.onerror = () => reject(request.error);
     });
     db.close();
+    // IDB is authoritative once the write lands: a stale localStorage
+    // fallback from an earlier IDB outage must not resurrect a deleted
+    // or replaced image on the next load (erase included).
+    writeFallback(null);
   } catch {
     writeFallback(dataUrl);
+  }
+}
+
+/**
+ * Erase path: clears the image and verifies by re-reading, so an erase
+ * never reports success while a copy remains to resurrect on reload.
+ */
+export async function clearAvatar(): Promise<void> {
+  await saveAvatar(null);
+  if ((await loadAvatar()) !== null) {
+    throw new Error("Avatar could not be erased from this device.");
   }
 }
 

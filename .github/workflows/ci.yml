@@ -5,16 +5,38 @@ on:
     branches: [main]
   pull_request:
 
+# Least privilege: no token scopes by default; the verify job re-grants
+# read-only contents access for checkout. Nothing in CI writes anywhere.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
+
+      # Anything named VITE_* is baked into the client bundle, so a
+      # secret-shaped VITE_ name must never reach the tree (SC-13).
+      - name: Guard against secret-shaped VITE_ variables
+        run: |
+          if grep -RInE 'VITE_[A-Z0-9_]*(SERVICE|SECRET|PRIVATE)' .env.example src; then
+            echo "::error::Secret-shaped VITE_ variable found — it would ship in the client bundle."
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm ci

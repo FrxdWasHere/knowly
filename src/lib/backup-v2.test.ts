@@ -47,6 +47,67 @@ describe("buildBackupBundle", () => {
   });
 });
 
+describe("Potato Mode never rides in a backup", () => {
+  it("build strips potatoMode from state and restore points, and inline media", () => {
+    const bundleParts = parts();
+    bundleParts.state = {
+      ...bundleParts.state,
+      settings: {
+        ...bundleParts.state.settings,
+        potatoMode: true,
+        avatarImage: "data:image/png;base64,INLINE",
+        wallpaper: "data:image/png;base64,WALL",
+      },
+    } as never;
+    bundleParts.localContent = {
+      restorePoints: [
+        {
+          id: "rp-1",
+          label: "x",
+          createdAt: 1,
+          deckCount: 0,
+          cardCount: 0,
+          data: {
+            ...DEFAULT_STATE,
+            settings: { ...DEFAULT_STATE.settings, potatoMode: true },
+          },
+        },
+      ] as never,
+      modulePrintPages: {},
+    };
+    const bundle = buildBackupBundle(bundleParts);
+    expect(JSON.stringify(bundle)).not.toContain("potatoMode");
+    expect(bundle.state.settings.avatarImage).toBeNull();
+    expect(bundle.state.settings.wallpaper).toBeNull();
+    expect(bundle.avatar).toBe("data:image/png;base64,AAA");
+  });
+
+  it("parse and apply strip a crafted/old bundle's potatoMode", async () => {
+    const bundle = buildBackupBundle(parts());
+    const crafted = {
+      ...bundle,
+      state: {
+        ...bundle.state,
+        settings: { ...bundle.state.settings, potatoMode: true },
+      },
+    };
+    const parsed = parseBackupBundle(JSON.stringify(crafted));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(JSON.stringify(parsed.bundle.state)).not.toContain("potatoMode");
+
+    const importState = vi.fn((_json: string) => true);
+    await applyBackupBundle(crafted as never, {
+      importState,
+      replaceNotes: async () => {},
+      replaceLocalContent: async () => {},
+      saveAvatar: async () => {},
+      saveWallpaper: async () => {},
+    });
+    expect(importState.mock.calls[0][0]).not.toContain("potatoMode");
+  });
+});
+
 describe("parseBackupBundle", () => {
   it("round-trips a bundle built by this app", () => {
     const bundle = buildBackupBundle(parts());

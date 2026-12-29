@@ -715,6 +715,8 @@ export interface Settings {
   avatarImage: string | null;
   focusSubjects: string[];
   studyReason: string;
+  /** When the learner usually studies (onboarding / Settings); "" = unset. */
+  preferredStudyTime?: string;
   dailyGoal: number;
   confirmBeforeExit: boolean;
   // appearance — app theme (light/dark/system); reading themes are separate.

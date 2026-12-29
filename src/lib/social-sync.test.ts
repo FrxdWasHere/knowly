@@ -58,9 +58,11 @@ vi.mock("./social/streak-races", () => ({
 
 import {
   __resetSocialSyncForTests,
+  maybeAwardDuelWinBonus,
   streakMilestoneCrossed,
   syncSocialAfterSession,
 } from "./social-sync";
+import type { Duel } from "./social/types";
 import type { SessionSummary } from "./types";
 
 function summary(over: Partial<SessionSummary> = {}): SessionSummary {
@@ -104,13 +106,11 @@ describe("syncSocialAfterSession", () => {
     expect(result).toEqual({ status: "skipped", reason: "nothing-answered" });
   });
 
-  it("lets a duel win bonus session past the nothing-answered gate (Item 14)", async () => {
+  it("never syncs a duel win bonus (local-only XP)", async () => {
     const s = summary({ answered: 0, correct: 0, xpEarned: 25, isDuelWinBonus: true });
     const result = await syncSocialAfterSession({ summary: s, history: [s] });
-    // Social is unconfigured in tests, so it stops at the config check —
-    // not at the nothing-answered gate: the bonus reached the sync path
-    // that upserts the weekly league total.
-    expect(result).toEqual({ status: "skipped", reason: "unconfigured" });
+    expect(result.status).toBe("skipped");
+    expect(calls.syncWeeklyXp).toHaveLength(0);
   });
 
   describe("when social is configured", () => {
@@ -146,19 +146,16 @@ describe("syncSocialAfterSession", () => {
       expect(calls.evaluate).toEqual([["race-1"]]);
     });
 
-    it("skips the generic feed event for live-room sessions (Item 65)", async () => {
+    it("never syncs a live-room session (rooms award no XP)", async () => {
       const s = summary({ id: "sum-room", isLiveRoom: true });
       const result = await syncSocialAfterSession({ summary: s, history: [s] });
-      expect(result).toEqual({ status: "synced" });
-      // League XP still syncs — the room is real study.
-      expect(calls.syncWeeklyXp).toHaveLength(1);
-      // No quiz_completed entry: the room logs its own live_room event.
+      expect(result.status).toBe("skipped");
+      expect(calls.syncWeeklyXp).toHaveLength(0);
       expect(calls.logActivity).toHaveLength(0);
-      // Race days still count.
-      expect(calls.markDay).toEqual([["race-1"]]);
+      expect(calls.markDay).toHaveLength(0);
     });
 
-    it("syncs league XP only for a duel win bonus session", async () => {
+    it("never syncs league XP for a duel win bonus session", async () => {
       const s = summary({
         id: "sum-bonus",
         answered: 0,
@@ -167,8 +164,8 @@ describe("syncSocialAfterSession", () => {
         isDuelWinBonus: true,
       });
       const result = await syncSocialAfterSession({ summary: s, history: [s] });
-      expect(result).toEqual({ status: "synced" });
-      expect(calls.syncWeeklyXp).toHaveLength(1);
+      expect(result.status).toBe("skipped");
+      expect(calls.syncWeeklyXp).toHaveLength(0);
       expect(calls.logActivity).toHaveLength(0);
       expect(calls.markDay).toHaveLength(0);
     });
@@ -191,5 +188,41 @@ describe("streakMilestoneCrossed (Item 79)", () => {
   });
   it("does not re-report a milestone already passed", () => {
     expect(streakMilestoneCrossed(8, 10)).toBeNull();
+  });
+});
+
+describe("maybeAwardDuelWinBonus (local-only +25 XP)", () => {
+  const duel = {
+    id: "duel-1",
+    status: "completed",
+    winner_id: "user-a",
+    deck_title: "AP Review",
+  } as Duel;
+
+  it("grants xpOnly (no history/league session) once per device", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    });
+    const recordSession = vi.fn();
+    expect(maybeAwardDuelWinBonus({ duel, myId: "user-a", recordSession })).toBe(true);
+    expect(recordSession).toHaveBeenCalledTimes(1);
+    expect(recordSession.mock.calls[0][0]).toMatchObject({
+      xpEarned: 25,
+      xpOnly: true,
+      isDuelWinBonus: true,
+      answered: 0,
+    });
+    // Second open on the same device does not pay again.
+    expect(maybeAwardDuelWinBonus({ duel, myId: "user-a", recordSession })).toBe(false);
+    expect(recordSession).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("does not pay the loser", () => {
+    const recordSession = vi.fn();
+    expect(maybeAwardDuelWinBonus({ duel, myId: "user-b", recordSession })).toBe(false);
+    expect(recordSession).not.toHaveBeenCalled();
   });
 });

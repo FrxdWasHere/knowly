@@ -332,7 +332,6 @@ function Onboarding() {
   const [backupError, setBackupError] = useState<string | null>(null);
   const [backupRestored, setBackupRestored] = useState(false);
   const [customSubject, setCustomSubject] = useState("");
-  const [studyTime, setStudyTime] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
@@ -1759,8 +1758,12 @@ function Onboarding() {
                             {STUDY_TIMES.map((t) => (
                               <Chip
                                 key={t}
-                                active={studyTime === t}
-                                onClick={() => setStudyTime(studyTime === t ? "" : t)}
+                                active={settings.preferredStudyTime === t}
+                                onClick={() =>
+                                  updateSettings({
+                                    preferredStudyTime: settings.preferredStudyTime === t ? "" : t,
+                                  })
+                                }
                               >
                                 {t}
                               </Chip>

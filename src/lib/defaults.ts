@@ -136,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   avatarImage: null,
   focusSubjects: [],
   studyReason: "",
+  preferredStudyTime: "",
   dailyGoal: 20,
   confirmBeforeExit: true,
   colorTheme: "default",

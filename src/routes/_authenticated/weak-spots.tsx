@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
 import { collectWeak, formatDue, weakness, type SrsCard } from "@/lib/srs";
 import { TYPE_LABELS } from "@/lib/answers";
+import { conceptMastery } from "@/lib/progress-report";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/weak-spots")({
@@ -49,10 +50,8 @@ function WeakSpotsPage() {
 
   const concepts = useMemo(
     () =>
-      Object.entries(state.progress.conceptStats)
-        .map(([name, s]) => ({ name, ...s, pct: Math.round((s.correct / s.total) * 100) }))
+      conceptMastery(state.progress.conceptStats)
         .filter((c) => c.total >= 2 && c.pct < 80)
-        .sort((a, b) => a.pct - b.pct)
         .slice(0, 10),
     [state.progress.conceptStats],
   );

@@ -510,6 +510,7 @@ function normalizeSettings(input: unknown): Settings {
     avatarImage: typeof raw.avatarImage === "string" ? raw.avatarImage : null,
     focusSubjects: asStringArray(raw.focusSubjects),
     studyReason: asString(raw.studyReason, d.studyReason),
+    preferredStudyTime: asString(raw.preferredStudyTime, d.preferredStudyTime ?? ""),
     dailyGoal: asFiniteNumber(raw.dailyGoal, d.dailyGoal),
     confirmBeforeExit: asBoolean(raw.confirmBeforeExit, d.confirmBeforeExit),
     documentTheme: isDocumentTheme(raw.documentTheme) ? raw.documentTheme : undefined,
@@ -1854,16 +1855,28 @@ export function recoverCorruptState(raw: string): {
  * chooses to let it go. Never throws (report item #84).
  */
 export async function discardCorruptState(): Promise<void> {
-  if (typeof window === "undefined") return;
   try {
-    await storage.removeItem(STORAGE_CORRUPT_KEY);
+    await clearCorruptStateVerified();
   } catch (err) {
     console.error("[Storage] Could not discard the quarantined state blob:", err);
   }
-  try {
-    await storage.removeItem(STORAGE_CORRUPT_META_KEY);
-  } catch {
-    // Meta is best-effort; the blob itself is gone.
+}
+
+/**
+ * Erase path: removes the quarantined blob AND its meta key and
+ * verifies both are gone, throwing when either remains — an erase
+ * must not report success while a preserved library copy survives.
+ */
+export async function clearCorruptStateVerified(): Promise<void> {
+  if (typeof window === "undefined") return;
+  await storage.removeItem(STORAGE_CORRUPT_KEY);
+  await storage.removeItem(STORAGE_CORRUPT_META_KEY);
+  const [blob, meta] = await Promise.all([
+    storage.getItem(STORAGE_CORRUPT_KEY),
+    storage.getItem(STORAGE_CORRUPT_META_KEY),
+  ]);
+  if (blob !== null || meta !== null) {
+    throw new Error("The preserved copy of your library could not be erased from this device.");
   }
 }
 
@@ -4081,6 +4094,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
     // and let the autosave run again.
     setLoadFailedFlag(false);
     void storage.removeItem(STORAGE_CORRUPT_KEY);
+    void storage.removeItem(STORAGE_CORRUPT_META_KEY);
   }, [setState, setLoadFailedFlag]);
   const exportState = useCallback(() => {
     // Device-local settings (Potato Mode) never leave this device,
@@ -4131,6 +4145,7 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           // A successful import replaces the blob by the user's choice.
           setLoadFailedFlag(false);
           void storage.removeItem(STORAGE_CORRUPT_KEY);
+          void storage.removeItem(STORAGE_CORRUPT_META_KEY);
         }
         // With preserveLoadFailure the autosave hold and the quarantined
         // recovery copy stay exactly as they were until the caller

@@ -18,7 +18,12 @@
  * over the demo dataset (the social guards already enforce that), and
  * the demo blob is never uploaded anywhere.
  */
-import { clearDemoSocial, getDemoSocial, hasDemoSocial } from "./social/demo-social";
+import {
+  clearDemoSocial,
+  getDemoSocial,
+  hasDemoSocial,
+  hasStoredAuthSession,
+} from "./social/demo-social";
 import type { SocialProfile } from "./social/types";
 
 /** Fired on `window` whenever the demo session starts or ends in this tab. */
@@ -33,6 +38,23 @@ export function notifyDemoSessionChanged(): void {
 /** Sync check: is a demo dataset stored? (No session check — pair with the auth session.) */
 export function isDemoSessionStored(): boolean {
   return hasDemoSocial();
+}
+
+/**
+ * Demo network gate: a stored demo dataset with no stored Supabase
+ * session must not connect to the internet at all. While this holds,
+ * the auth layer skips Supabase init entirely (no getSession, no
+ * onAuthStateChange, no token refresh) and social guards answer
+ * synchronously from localStorage. A stored session (even expired)
+ * disables the gate: the real account takes precedence and the demo
+ * blob is cleared on the resulting auth event. Residual network the
+ * gate does not cover: the app shell itself (service-worker update
+ * checks / idle fill, navigation) and surfaces with no demo mirror
+ * (public library, live rooms) — those keep their graceful-offline
+ * behaviour.
+ */
+export function isDemoNetworkGateActive(): boolean {
+  return hasDemoSocial() && !hasStoredAuthSession();
 }
 
 /** The demo user's profile (Alex Rivera), or null when no demo dataset is stored. */

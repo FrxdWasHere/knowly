@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { useKnowlyActions } from "@/store/knowly";
 import { stemFlagsForSubject } from "@/lib/defaults";
+import { clampForgeNumber } from "@/lib/forge-base";
 import type { Module } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/modules/forge")({
@@ -65,8 +66,8 @@ function ModuleForge() {
       ],
       questions: [],
       linkedDeckIds: [],
-      estimatedMinutes: Number(minutes) || 15,
-      difficulty: Number(difficulty) as 1 | 2 | 3,
+      estimatedMinutes: clampForgeNumber(Number(minutes), 1, 600, 15),
+      difficulty: clampForgeNumber(Number(difficulty), 1, 3, 2) as 1 | 2 | 3,
       createdAt: now,
       updatedAt: now,
     };
@@ -122,7 +123,16 @@ function ModuleForge() {
           </div>
           <div className="space-y-1.5">
             <Label>Estimated minutes</Label>
-            <Input type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+            <Input
+              type="number"
+              min={1}
+              max={600}
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+              onBlur={(e) =>
+                setMinutes(String(clampForgeNumber(Number(e.target.value), 1, 600, 15)))
+              }
+            />
           </div>
         </div>
         <div className="space-y-1.5">

@@ -89,7 +89,7 @@ function GeneratePage() {
   const parsedCount = Number(countInput);
   const count =
     Number.isInteger(parsedCount) && Number.isFinite(parsedCount) && parsedCount >= 1
-      ? parsedCount
+      ? Math.min(parsedCount, 2000)
       : 1;
   const [extra, setExtra] = useState("");
   const [dist, setDist] = useState<Record<Difficulty, number>>({ easy: 30, medium: 50, hard: 20 });
@@ -112,6 +112,12 @@ function GeneratePage() {
   const [manualStages, setManualStages] = useState(initialManualStages);
 
   const target = state.decks.find((d) => d.id === targetId);
+  // Hydration/stale-target recovery: seed once at mount can miss decks
+  // that arrive later or name a deleted deck — re-sync to a real deck.
+  useEffect(() => {
+    if (!target && state.decks[0]) setTargetId(state.decks[0].id);
+  }, [target, state.decks]);
+  const appendWithoutTarget = mode === "append" && !target;
   const effectiveMaterial = useMemo(
     () =>
       [
@@ -209,6 +215,10 @@ function GeneratePage() {
       });
     }
 
+    if (mode === "append" && !target) {
+      return "Pick a deck above to add questions to — additional-questions instructions need a target deck, so no new-deck brief is generated here.";
+    }
+
     const promptOptions = {
       material: effectiveMaterial,
       title: title || (smartMode.config.enabled ? (smartMode.suggestions.title ?? "") : ""),
@@ -289,6 +299,10 @@ function GeneratePage() {
     setTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
 
   const copy = async () => {
+    if (appendWithoutTarget) {
+      toast.error("Pick a deck to add questions to first — there is no append target yet.");
+      return;
+    }
     if (!(await copyText(prompt))) {
       toast.error("Couldn't copy — copy the prompt by hand");
       return;
@@ -398,6 +412,11 @@ function GeneratePage() {
                   </option>
                 ))}
               </select>
+            )}
+            {appendWithoutTarget && (
+              <span className="text-xs font-medium text-destructive" role="alert">
+                No deck to add to yet — create or import a deck first, or switch to New deck.
+              </span>
             )}
             <span className="text-xs text-muted-foreground">
               {mode === "append"

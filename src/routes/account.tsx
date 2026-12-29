@@ -227,7 +227,11 @@ function AccountPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-background">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="relative min-h-screen overflow-x-clip bg-background"
+    >
       <PaperTexture calm={state.settings.potatoMode || state.settings.reducedMotion} fixed />
       <div className="relative mx-auto grid w-full max-w-3xl content-start gap-5 px-5 py-8 sm:px-8 sm:py-12">
         <button

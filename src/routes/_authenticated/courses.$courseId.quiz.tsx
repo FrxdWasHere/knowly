@@ -12,9 +12,9 @@ import {
   isInteractiveComplete,
 } from "@/components/questions/interactive-question";
 import { MathText } from "@/components/math/math-text";
-import { checkAnswer, TYPE_LABELS } from "@/lib/answers";
+import { checkAnswer, shuffleArray, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleInteractiveDisplay } from "@/lib/question-display";
 import { allCourseQuestions, allLessons, validAssessmentAnswers } from "@/lib/courses";
 import { xpForAnswer } from "@/lib/gamification";
 import { gradeFromOutcome } from "@/lib/srs";
@@ -64,16 +64,31 @@ function CourseQuizPage() {
     [course],
   );
   const selected = assessment ? assessmentList.find((item) => item.id === assessment) : undefined;
-  const questions = useMemo(() => {
-    if (!course) return [];
-    const pool = selected ? selected.questions : allCourseQuestions(course);
+  // An unknown ?assessment= must not silently become full-course practice:
+  // the learner would sit (and record) a different assessment than linked.
+  const unknownAssessment = Boolean(assessment && course && !selected);
+  // Bumped on "Try again" so a retaken assessment reshuffles question and
+  // option order even though the pool is the same.
+  const [attempt, setAttempt] = useState(0);
+  const pool = useMemo(() => {
+    if (!course || unknownAssessment) return [];
+    const raw = selected ? selected.questions : allCourseQuestions(course);
     // Self-marked types (short-response/essay/practical-task) never enter
     // this binary-scored quiz: checkAnswer would auto-fail an essay and
     // similarity-grade a short response, moving score, SRS and XP on a
     // rubric item. They belong in a proper exam, where self-marking exists
     // (quiz-engine treatment, CodeRabbit PR #94).
-    return pool.filter((q) => !isSelfMarkedQuestionType(q.type));
-  }, [course, selected]);
+    return raw.filter((q) => !isSelfMarkedQuestionType(q.type));
+  }, [course, selected, unknownAssessment]);
+  const poolSignature = pool.map((q) => q.id).join(",");
+  // Question order shuffles per attempt (answers shuffled everywhere);
+  // frozen by pool signature + attempt so a store re-render mid-attempt
+  // cannot reshuffle under the cursor.
+  const questions = useMemo(
+    () => shuffleArray([...pool]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [poolSignature, attempt],
+  );
 
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
@@ -81,9 +96,6 @@ function CourseQuizPage() {
     [],
   );
   const [result, setResult] = useState<CourseAssessmentResult | null>(null);
-  // Bumped on "Try again" so a retaken assessment reshuffles even though
-  // the first question is the same.
-  const [attempt, setAttempt] = useState(0);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const autoFinishRef = useRef<() => void>(() => {});
@@ -102,7 +114,7 @@ function CourseQuizPage() {
   // InteractiveQuestion. Grading is by option text (checkAnswer in
   // submit), so the display copy grades identically.
   const displayQuestion = useMemo(
-    () => (current ? shuffleQuestionChoices(current) : undefined),
+    () => (current ? shuffleInteractiveDisplay(current) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [current?.id, index, attempt],
   );
@@ -154,7 +166,11 @@ function CourseQuizPage() {
       <AppPage>
         <PageHeader
           title={selected?.title || "Course quiz"}
-          description="No auto-graded questions are available in this assessment yet. Self-marked questions (short response, essay, practical task) are marked in a proper exam instead."
+          description={
+            unknownAssessment
+              ? "That assessment link doesn't match any assessment in this course — it may have been removed. Head back and pick one from the course page."
+              : "No auto-graded questions are available in this assessment yet. Self-marked questions (short response, essay, practical task) are marked in a proper exam instead."
+          }
           action={
             <>
               <Button asChild variant="outline">
@@ -167,7 +183,9 @@ function CourseQuizPage() {
           }
         />
         <div className="empty-state p-10! text-sm">
-          Add checkpoint questions or import an assessment to start practising.
+          {unknownAssessment
+            ? "No questions were started or recorded for the unknown assessment."
+            : "Add checkpoint questions or import an assessment to start practising."}
         </div>
       </AppPage>
     );

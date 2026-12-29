@@ -116,3 +116,18 @@ reviewed dump, verified on a scratch database, and only then committed.
   and is Fred's call — flagged, not changed here.)
 - Live two-account RLS/RPC behaviour stays **unverified** until run against
   the real project; this prep does not change that.
+
+## Loose SQL warning (added 30 Dec 2026)
+
+The loose `knowly-*.sql` files outside the repo are the de facto schema
+definition until the baseline lands, and their applied state is partly
+contradictory (see `supabase/baseline/README.md`). Do **not** re-run them
+against the live project to "make sure" — several are not idempotent, at
+least one is a stale duplicate subset of another, and the combined file
+duplicates earlier waves with amendments. Do not commit them as-is as
+migrations, and do not delete them yet: they are evidence for the dump-diff.
+The full dump-diff procedure (owner-run private dump → diff against the
+scaffold → empty-scratch verification → timestamped migration +
+`migration repair` → regenerate types → archive the loose files read-only)
+lives in `supabase/baseline/README.md`. No baseline DDL may be authored
+before the dump: object lists are repo-provable, definitions are not.

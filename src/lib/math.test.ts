@@ -94,6 +94,13 @@ describe("latexHtml", () => {
     expect(html).toContain("katex");
   });
 
+  it("includes MathML for screen readers, not HTML-only spans (audit A3)", () => {
+    const html = latexHtml("\\frac{1}{2}", false);
+    expect(html).toContain("<math");
+    expect(html).toContain("katex-mathml");
+    expect(html).toContain("katex-html");
+  });
+
   it("does not throw on malformed input", () => {
     expect(() => latexHtml("\\notacommand{", false)).not.toThrow();
   });

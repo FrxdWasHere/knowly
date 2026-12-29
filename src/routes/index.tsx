@@ -438,7 +438,7 @@ function Landing() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* Hero */}
         <section className="relative isolate overflow-hidden px-5 pb-24 pt-12 sm:px-8 sm:pb-32 sm:pt-16">
           <PaperTexture calm={calmTexture} />
@@ -1354,14 +1354,22 @@ function LiveCard() {
       className={`relative block h-44 w-64 rounded-3xl [perspective:1000px] ${FOCUS_RING}`}
     >
       <span data-flipped={flipped} className="kx-flip absolute inset-0 block">
-        <span className="kx-face panel absolute inset-0 flex flex-col justify-between p-5 text-left shadow-float">
+        <span
+          aria-hidden={flipped}
+          className="kx-face panel absolute inset-0 flex flex-col justify-between p-5 text-left shadow-float"
+        >
           <span className="chip w-fit text-[11px]">Biology</span>
           <span className="font-display text-xl font-bold leading-tight">
             Which organelle makes most of a cell’s ATP?
           </span>
           <span className="text-xs font-semibold text-muted-foreground">Press to flip</span>
         </span>
-        <span className="kx-face kx-back absolute inset-0 flex flex-col justify-between rounded-3xl bg-primary p-5 text-left text-primary-foreground shadow-float">
+        {/* aria-hidden until flipped: the answer must not reach a screen
+            reader before the press that reveals it (spoiler). */}
+        <span
+          aria-hidden={!flipped}
+          className="kx-face kx-back absolute inset-0 flex flex-col justify-between rounded-3xl bg-primary p-5 text-left text-primary-foreground shadow-float"
+        >
           <span className="text-xs font-semibold opacity-80">Answer</span>
           <span className="font-display text-2xl font-bold leading-tight">The mitochondrion</span>
           <span className="flex gap-1.5 text-xs font-semibold">
@@ -1378,18 +1386,37 @@ function LiveCard() {
 }
 
 const TRY_OPTIONS = ["Nucleus", "Mitochondrion", "Ribosome", "Golgi body"] as const;
-const TRY_ANSWER = 1;
+const TRY_ANSWER = "Mitochondrion";
 const TRY_RATINGS = ["Again", "Good", "Easy"] as const;
+
+/** Fisher–Yates copy; local so the landing bundle stays lean. */
+function shuffledTryOptions(): string[] {
+  const copy = [...TRY_OPTIONS];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+  }
+  return copy;
+}
 
 /** Working mini Daily Review. A demo only: nothing is stored or sent. */
 function TryReview() {
-  const [picked, setPicked] = useState<number | null>(null);
+  // Answers shuffled everywhere, landing demo included: a fresh order per
+  // mount and per try-again, graded by option text, never by position.
+  const [options, setOptions] = useState<string[]>(() => [...TRY_OPTIONS]);
+  // Shuffle after mount (not in the initializer) so server-rendered markup
+  // and the first client render agree; try-again reshuffles in reset().
+  useEffect(() => {
+    setOptions(shuffledTryOptions());
+  }, []);
+  const [picked, setPicked] = useState<string | null>(null);
   const [rated, setRated] = useState<number | null>(null);
   const answered = picked !== null;
   const correct = picked === TRY_ANSWER;
   const reset = () => {
     setPicked(null);
     setRated(null);
+    setOptions(shuffledTryOptions());
   };
   return (
     <section aria-labelledby="try-heading" data-reveal className="px-5 py-16 sm:px-8 sm:py-24">
@@ -1426,15 +1453,15 @@ function TryReview() {
               aria-label="Answer options"
               className="mt-5 grid gap-2.5 sm:grid-cols-2"
             >
-              {TRY_OPTIONS.map((option, i) => {
-                const isRight = answered && i === TRY_ANSWER;
-                const isWrong = answered && i === picked && !correct;
+              {options.map((option) => {
+                const isRight = answered && option === TRY_ANSWER;
+                const isWrong = answered && option === picked && !correct;
                 return (
                   <button
                     key={option}
                     type="button"
                     disabled={answered}
-                    onClick={() => setPicked(i)}
+                    onClick={() => setPicked(option)}
                     className={`press flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 text-left font-semibold transition-paper ${FOCUS_RING} ${
                       isRight
                         ? "border-success bg-success/10"

@@ -7,7 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // in this repo, so the page itself is verified by typecheck, not a test).
 
 vi.mock("@/store/auth-context", () => ({ useAuth: vi.fn() }));
-vi.mock("@/store/knowly", () => ({ useKnowly: vi.fn() }));
+vi.mock("@/store/knowly", () => ({
+  useKnowly: vi.fn(),
+  withPreservedExamQuestions: (state: unknown) => state,
+  withoutDeviceLocalSettings: (state: { settings?: Record<string, unknown> }) => {
+    const { potatoMode: _deviceLocal, ...settings } = state.settings ?? {};
+    void _deviceLocal;
+    return { ...state, settings };
+  },
+}));
 vi.mock("@/lib/cloud-app-state", () => ({
   createCloudAppState: vi.fn(),
   loadCloudAppState: vi.fn(),

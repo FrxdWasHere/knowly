@@ -1,4 +1,7 @@
 -- Knowly baseline migration SCAFFOLD — NOT RUNNABLE, DO NOT APPLY.
+-- LOOSE SQL WARNING: do not re-run the loose knowly-*.sql files against
+-- the live project, commit them as-is, or delete them before the
+-- dump-diff. Procedure: supabase/baseline/README.md.
 -- Lives outside supabase/migrations/ on purpose. Fill every section from
 -- the owner-run private schema dump (see docs/supabase-baseline-prep.md),
 -- review like code (no secrets, no data rows, no project identifiers),

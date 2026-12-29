@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMoreAdvancedSrsCard, mergeDecks } from "./merge-decks";
+import { isMoreAdvancedSrsCard, mergeDecks, mergeImpact } from "./merge-decks";
 import type { Deck, Question } from "./types";
 import type { SrsCard } from "./srs";
 
@@ -140,5 +140,27 @@ describe("mergeDecks (#7)", () => {
     expect(merged.questions).toHaveLength(2);
     expect(merged.srs).toEqual({});
     expect(merged.suspended).toEqual([]);
+  });
+});
+
+describe("mergeImpact", () => {
+  it("previews de-duplication and kept progress before merging", () => {
+    const a = deck("a", {
+      questions: [q("q1"), q("q2")],
+      masteredIds: ["q1"],
+      bookmarks: ["q2", "q-gone"],
+      notes: { q1: "note" },
+    });
+    const b = deck("b", { questions: [q("q2"), q("q3")], suspended: ["q3"] });
+    expect(mergeImpact([a, b])).toEqual({
+      deckCount: 2,
+      sourceCards: 4,
+      mergedCards: 3,
+      duplicatesRemoved: 1,
+      masteredKept: 1,
+      bookmarksKept: 1,
+      suspendedKept: 1,
+      notesKept: 1,
+    });
   });
 });

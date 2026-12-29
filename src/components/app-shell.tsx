@@ -57,6 +57,8 @@ import { cn } from "@/lib/utils";
 import { isFullBleedRoute } from "@/lib/full-bleed";
 import { isPopupWindow } from "@/lib/popout";
 import { Button } from "@/components/ui/button";
+import { SkipLink } from "@/components/skip-link";
+import { useRouteChangeFocus } from "@/hooks/use-route-change-focus";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import {
   isSocialConfigured,
@@ -258,6 +260,8 @@ export function AppShell({
     if (importRequest.open) setImportMounted(true);
   }, [importRequest.open]);
   const pathname = useRouterState({ select: (r) => r.location.pathname });
+  // SPA navigation: move focus to the new <main> (audit D5).
+  useRouteChangeFocus(pathname);
   // Full-bleed routes (chat) own the whole content area: no shell
   // padding, no footer — the page fills the space by flex instead of
   // approximating it with negative margins (which never quite reached
@@ -579,7 +583,14 @@ export function AppShell({
   // return cannot break hook order.
   const popup = isPopupWindow();
   if (popup) {
-    return <main>{children}</main>;
+    return (
+      <>
+        <SkipLink />
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
+      </>
+    );
   }
   const mobilePillClass =
     "press relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold leading-tight text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground";
@@ -624,14 +635,9 @@ export function AppShell({
 
   return (
     <div className="workspace relative flex min-h-dvh w-full">
-      {/* Keyboard/screen-reader skip link (audit item 18): first tab
-          stop, visible only on focus. */}
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:border focus:border-border focus:bg-surface focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:shadow-float"
-      >
-        Skip to main content
-      </a>
+      {/* Keyboard/screen-reader skip link: first tab stop, visible
+          only on focus (shared component, also for public routes). */}
+      <SkipLink />
       {!sharedView && wallpaper && !state.settings.potatoMode && (
         <>
           <div

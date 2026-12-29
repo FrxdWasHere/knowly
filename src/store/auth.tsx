@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +7,7 @@ import {
   DEMO_SESSION_CHANGED_EVENT,
   clearDemoSocialOnRealAuthEvent,
   exitDemoSession,
+  isDemoNetworkGateActive,
 } from "@/lib/demo-session";
 import { getDemoSocial } from "@/lib/social/demo-social";
 
@@ -106,11 +107,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const isDemoSession = !loading && session === null && demoProfile !== null;
 
+  // Demo network gate: while a demo dataset is stored with no stored
+  // Supabase session, do not touch Supabase at all (getSession /
+  // onAuthStateChange can refresh a token over the network, and the
+  // demo must not connect). Exiting the demo bumps demoTick, which
+  // re-runs this effect and initialises auth then. Once initialised,
+  // later demo ticks never re-subscribe.
+  const authInitializedRef = useRef(false);
   useEffect(() => {
     if (!configured) {
       setLoading(false);
       return;
     }
+    if (authInitializedRef.current) return;
+    if (isDemoNetworkGateActive()) {
+      setSession(null);
+      setLoading(false);
+      return;
+    }
+    authInitializedRef.current = true;
 
     let active = true;
     const {
@@ -155,7 +170,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+    // demoTick: re-check the gate when the demo session starts/ends.
+  }, [demoTick]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });

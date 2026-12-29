@@ -104,7 +104,15 @@ export function notifyCloudLocalContentChanged(): void {
 export function loadRestorePoints(): RestorePoint[] {
   try {
     const raw = localStorage.getItem(RESTORE_POINTS_KEY);
-    return raw ? (JSON.parse(raw) as RestorePoint[]) : [];
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Strip device-local Potato Mode on the way out too: a point taken
+    // before it went device-local (or restored from an old cloud copy)
+    // must not re-apply it on restore or leak it into a download.
+    return (parsed as RestorePoint[]).map((point) =>
+      point && typeof point === "object" ? stripRestorePointDeviceSettings(point) : point,
+    );
   } catch {
     return [];
   }

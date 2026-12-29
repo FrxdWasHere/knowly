@@ -1165,6 +1165,8 @@ describe("tiled design — every tile keeps the single-card design", () => {
     }
   });
 
+  // Renders every theme (35+): explicit budget so load flakes do not
+  // time it out at the 5s default (baseline: 6.6s under load).
   it("the tiled design is there in every theme", () => {
     expect(EXAM_THEMES.length).toBeGreaterThanOrEqual(35);
     for (const theme of EXAM_THEMES) {
@@ -1188,7 +1190,7 @@ describe("tiled design — every tile keeps the single-card design", () => {
         expect(extractFace(markup, tiledIdx)).toBe(extractFace(single, singleIdx));
       }
     }
-  });
+  }, 30_000);
 
   it("print-friendly keeps the bar on every tile", () => {
     const markup = renderToStaticMarkup(
@@ -1549,6 +1551,7 @@ describe("studio — Multi-card sheets on every paper size", () => {
     vi.unstubAllGlobals();
   });
 
+  // Renders the studio on every paper size: same explicit budget.
   it("the Multi-card sheets group renders on every paper size, with all its controls", () => {
     for (const sheetPaper of PAPERS) {
       const markup = studioMarkup({
@@ -1572,7 +1575,7 @@ describe("studio — Multi-card sheets on every paper size", () => {
       // …and the sheet actually renders behind it.
       expect(markup).toContain("multi-card-sheet");
     }
-  });
+  }, 30_000);
 
   it("the toggle stays visible in single-card mode on every paper size", () => {
     for (const paper of PAPERS) {

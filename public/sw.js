@@ -3,9 +3,11 @@ const STATIC_CACHE = `knowly-static-${VERSION}`;
 const PAGE_CACHE = `knowly-pages-${VERSION}`;
 const PRECACHE_URL = `/knowly-precache.json?v=${encodeURIComponent(VERSION)}`;
 const CORE_ASSETS = ["/manifest.webmanifest", "/knowly-icon.png", "/favicon.png"];
-// Demo profile/social data: precached via the manifest (vite.config.ts)
-// and served cache-first at runtime, so the offline demo account loads
-// with no network. Not CORE: failing to cache them must not fail install.
+// Demo profile/social data (~2.79 MB gzip): NOT install-precached and
+// NOT idle-filled — every visitor used to pay that download and quota
+// for a demo most never open. Served cache-first here, so the first
+// (online) demo entry runtime-caches it and later demo entries load
+// offline. Tradeoff: a never-entered demo needs network once.
 const DEMO_ASSETS = ["/sample-profile.json", "/sample-social.json"];
 const CORE_PAGES = ["/", "/dashboard"];
 const CACHES_TO_KEEP = new Set([STATIC_CACHE, PAGE_CACHE]);
@@ -144,14 +146,25 @@ self.addEventListener("fetch", (event) => {
         if (cached) return cached;
 
         const response = await fetch(request);
-        if (response.ok) await cache.put(request, response.clone());
+        if (response.ok) {
+          // A quota rejection must not turn a successful fetch into a
+          // failure; the response is returned either way.
+          try {
+            await cache.put(request, response.clone());
+          } catch {
+            // Runtime caching is best-effort under quota pressure.
+          }
+        }
         return response;
       })(),
     );
   }
 });
 
-// Idle fill (Wave D): install precaches only the shell + demo data.
+// Idle fill (Wave D): install precaches only the shell. Demo JSON is
+// excluded from the fill on purpose (see DEMO_ASSETS above) — the
+// manifest lists it under `demo`, never `runtime`, and the filter
+// below keeps it out even if a stale manifest mixes it in.
 // The page asks for this once it is idle (and not on a data-saver /
 // 2g connection) so route/print/worker chunks still land in the
 // runtime cache for offline use — just not on the install path.
@@ -171,7 +184,7 @@ self.addEventListener("message", (event) => {
         const staticCache = await caches.open(STATIC_CACHE);
         const missing = [];
         for (const url of manifest.runtime) {
-          if (typeof url !== "string") continue;
+          if (typeof url !== "string" || DEMO_ASSETS.includes(url)) continue;
           if (!(await staticCache.match(url))) missing.push(url);
         }
         for (let index = 0; index < missing.length; index += 4) {
