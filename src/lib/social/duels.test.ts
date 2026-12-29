@@ -48,7 +48,7 @@ vi.mock("./friendships", () => ({
   areFriends: (_id: string) => Promise.resolve({ ok: true, data: friendMocks.areFriends }),
 }));
 
-import { cancelDuel, createDuel, getDuel, submitDuelResult } from "./duels";
+import { MAX_DUEL_QUESTIONS, cancelDuel, createDuel, getDuel, submitDuelResult } from "./duels";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -441,6 +441,20 @@ describe("createDuel — friendship check (Item 78)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("forbidden");
     expect(lastBuilder).toBeNull();
+  });
+
+  it("rejects more than 200 questions before touching the duels table (#25)", async () => {
+    expect(MAX_DUEL_QUESTIONS).toBe(200);
+    const result = await createDuel({ ...input, question_count: MAX_DUEL_QUESTIONS + 1 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain("at most 200 questions");
+    expect(lastBuilder).toBeNull();
+  });
+
+  it("still creates a duel at exactly 200 questions", async () => {
+    const result = await createDuel({ ...input, question_count: MAX_DUEL_QUESTIONS });
+    expect(result.ok).toBe(true);
+    expect(lastBuilder?.calls.some(([m]) => m === "insert")).toBe(true);
   });
 });
 

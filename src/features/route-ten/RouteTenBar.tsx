@@ -9,16 +9,19 @@ import {
   checklistItems,
   emptyRouteTenState,
   formatElapsed,
+  getSharedRouteTenState,
   isPinned,
-  loadRouteTenState,
   recordVisit,
   removeSavedLink,
   routeContextToMarkdown,
-  saveRouteTenState,
+  ROUTE_TEN_CLEARED_EVENT,
+  safeRouteAddress,
   setNote,
+  subscribeRouteTenState,
   timerElapsedMs,
   toggleChecklistItem,
   togglePin,
+  updateRouteTenState,
   type RouteTenState,
 } from "./store";
 import type { ExpansionKind, QolKind, RouteTenEntry } from "./types";
@@ -101,27 +104,36 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
   const [storageInfo, setStorageInfo] = useState("");
   const scrollSaveAt = useRef(0);
 
-  const update = useCallback((fn: (prev: RouteTenState) => RouteTenState) => {
-    setState((prev) => {
-      const next = fn(prev);
-      if (next !== prev) saveRouteTenState(next);
-      return next;
-    });
-  }, []);
+  // Both mounted bars share one state owner in the store, so a
+  // hidden bar can never write a stale snapshot over newer data.
+  const update = useCallback(
+    (fn: (prev: RouteTenState) => RouteTenState) => updateRouteTenState(fn),
+    [],
+  );
 
   useEffect(() => {
-    setState(loadRouteTenState());
+    const unsubscribe = subscribeRouteTenState(() => setState(getSharedRouteTenState()));
+    setState(getSharedRouteTenState());
     setLoaded(true);
     setOnline(navigator.onLine);
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);
-    const onCleared = () => setState(emptyRouteTenState());
-    window.addEventListener("knowly:route-ten-cleared", onCleared);
+    // Erased data must not linger in drafts where Save could revive it.
+    const onCleared = () => {
+      setState(getSharedRouteTenState());
+      setNoteDraft("");
+      setGoalText("");
+      setGoalDue("");
+      setSearchQuery("");
+      setSearchResult("");
+    };
+    window.addEventListener(ROUTE_TEN_CLEARED_EVENT, onCleared);
     window.addEventListener("offline", onOffline);
     return () => {
+      unsubscribe();
       window.removeEventListener("online", onOnline);
-      window.removeEventListener("knowly:route-ten-cleared", onCleared);
+      window.removeEventListener(ROUTE_TEN_CLEARED_EVENT, onCleared);
       window.removeEventListener("offline", onOffline);
     };
   }, []);
@@ -134,6 +146,7 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
     setOpen(false);
     setStatus("");
     setSearchResult("");
+    setHeadings([]);
   }, [loaded, visible, entryId, entryTitle, pathname, update]);
 
   useEffect(() => {
@@ -154,6 +167,45 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [timerRunning]);
+
+  // Keep "today" current for the insights chart even with no timer
+  // running: refresh at local midnight and when a suspended tab resumes.
+  useEffect(() => {
+    let id = 0;
+    const schedule = () => {
+      const current = new Date();
+      const nextMidnight = new Date(
+        current.getFullYear(),
+        current.getMonth(),
+        current.getDate() + 1,
+        0,
+        0,
+        1,
+      );
+      id = window.setTimeout(
+        () => {
+          setNow(Date.now());
+          schedule();
+        },
+        Math.max(1000, nextMidnight.getTime() - current.getTime()),
+      );
+    };
+    schedule();
+    const onResume = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onResume);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open) setNow(Date.now());
+  }, [open]);
 
   // Remember scroll position per route for the restore control.
   useEffect(() => {
@@ -176,9 +228,7 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
   const announce = useCallback((message: string) => setStatus(message), []);
 
   const doCopyLink = useCallback(async () => {
-    const safe = new URL(window.location.href);
-    safe.search = "";
-    safe.hash = "";
+    const safe = new URL(safeRouteAddress(window.location.href), window.location.origin);
     const ok = await copyText(safe.toString());
     announce(ok ? "Link copied." : "Copy failed — copy the address bar instead.");
     if (ok && entryId && entryTitle) {
@@ -277,7 +327,28 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
       setSearchResult("Type something to find on this page.");
       return;
     }
-    const haystack = (document.body.innerText ?? "").toLowerCase();
+    // Search page content only: counting the panel itself would let
+    // the "No matches for …" message match its own query next time.
+    const parts: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => {
+        const parent = node.parentElement;
+        if (
+          !parent ||
+          parent.closest("[data-route-ten]") ||
+          parent.closest("script, style, noscript, template, [hidden]")
+        ) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let textNode = walker.nextNode();
+    while (textNode) {
+      parts.push(textNode.textContent ?? "");
+      textNode = walker.nextNode();
+    }
+    const haystack = parts.join(" ").toLowerCase();
     const count = haystack.split(query).length - 1;
     setSearchResult(
       count === 0
@@ -285,7 +356,15 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
         : `${count} match(es) on this page.`,
     );
     const winFind = (window as unknown as { find?: (q: string) => boolean }).find;
-    if (count > 0 && typeof winFind === "function") winFind.call(window, searchQuery.trim());
+    if (count > 0 && typeof winFind === "function") {
+      // Skip any hit inside the panel itself (e.g. the query input).
+      for (let attempt = 0; attempt <= count; attempt += 1) {
+        if (!winFind.call(window, searchQuery.trim())) break;
+        const anchor = window.getSelection()?.anchorNode;
+        const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+        if (!element?.closest("[data-route-ten]")) break;
+      }
+    }
   };
 
   const exportContext = (format: "json" | "md") => {
@@ -628,8 +707,14 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
                 type="button"
                 className={BTN_PRIMARY}
                 onClick={() => {
-                  update((prev) => setNote(prev, entry.id, noteDraft, entry.title, Date.now()));
-                  announce(`Note saved for ${entry.title} on this device.`);
+                  const result = update((prev) =>
+                    setNote(prev, entry.id, noteDraft, entry.title, Date.now()),
+                  );
+                  announce(
+                    result.persisted
+                      ? `Note saved for ${entry.title} on this device.`
+                      : "Saving to this device failed — the note is kept on this screen only.",
+                  );
                 }}
               >
                 Save note
@@ -640,8 +725,14 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
                   className={BTN}
                   onClick={() => {
                     setNoteDraft("");
-                    update((prev) => setNote(prev, entry.id, "", entry.title, Date.now()));
-                    announce(`Note cleared for ${entry.title}.`);
+                    const result = update((prev) =>
+                      setNote(prev, entry.id, "", entry.title, Date.now()),
+                    );
+                    announce(
+                      result.persisted
+                        ? `Note cleared for ${entry.title}.`
+                        : "Clearing on this device failed — the saved note may reappear.",
+                    );
                   }}
                 >
                   Clear note
@@ -842,7 +933,7 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
                     announce("Write the goal first.");
                     return;
                   }
-                  update((prev) => ({
+                  const result = update((prev) => ({
                     ...prev,
                     goals: {
                       ...prev.goals,
@@ -862,7 +953,11 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
                       },
                     ].slice(-200),
                   }));
-                  announce(`Goal saved for ${entry.title}.`);
+                  announce(
+                    result.persisted
+                      ? `Goal saved for ${entry.title}.`
+                      : "Saving to this device failed — the goal is kept on this screen only.",
+                  );
                 }}
               >
                 Save goal
@@ -873,13 +968,17 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
                     type="button"
                     className={BTN}
                     onClick={() => {
-                      update((prev) => ({
-                        ...prev,
-                        goals: {
-                          ...prev.goals,
-                          [entry.id]: { ...goal, checkins: goal.checkins + 1 },
-                        },
-                      }));
+                      update((prev) => {
+                        const current = prev.goals[entry.id];
+                        if (!current) return prev;
+                        return {
+                          ...prev,
+                          goals: {
+                            ...prev.goals,
+                            [entry.id]: { ...current, checkins: current.checkins + 1 },
+                          },
+                        };
+                      });
                       announce(`Checked in on your ${entry.title} goal.`);
                     }}
                   >
@@ -958,15 +1057,20 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
               type="button"
               className={BTN}
               onClick={() => {
-                update((prev) =>
+                const address = safeRouteAddress(window.location.href);
+                const result = update((prev) =>
                   addSavedLink(prev, {
                     routeId: entry.id,
-                    path: pathname,
-                    label: `${entry.title} — ${pathname}`,
+                    path: address,
+                    label: `${entry.title} — ${address}`,
                     at: Date.now(),
                   }),
                 );
-                announce(`Saved this ${entry.title} address.`);
+                announce(
+                  result.persisted
+                    ? `Saved this ${entry.title} address.`
+                    : "Saving to this device failed — the address is kept on this screen only.",
+                );
               }}
             >
               Save this address
@@ -988,8 +1092,11 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
         );
       case "insights": {
         const days: { label: string; count: number }[] = [];
+        const today = new Date(now);
         for (let offset = 6; offset >= 0; offset -= 1) {
-          const day = new Date(now - offset * 86400000);
+          // Calendar-day arithmetic: fixed 24h steps skip a date
+          // across the spring daylight-saving transition.
+          const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
           const count = state.activity.filter(
             (a) =>
               a.routeId === entry.id &&

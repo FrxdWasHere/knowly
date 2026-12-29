@@ -8,7 +8,7 @@ import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
 import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
-import { clampForgeNumber } from "@/lib/forge-base";
+import { parseEstimatedMinutes } from "@/lib/forge-base";
 
 import { AutoChoice } from "@/components/auto-choice";
 import { LengthDetailControl } from "@/components/length-detail-control";
@@ -133,7 +133,7 @@ function ModulePrompter() {
         subject,
         description,
         difficulty,
-        minutes: String(clampForgeNumber(Number(minutes), 1, 600, 15)),
+        minutes: String(parseEstimatedMinutes(minutes)),
         objectives,
         topics,
         material: effectiveMaterial,
@@ -311,9 +311,7 @@ function ModulePrompter() {
                     max={600}
                     value={minutes}
                     onChange={(e) => setMinutes(e.target.value)}
-                    onBlur={(e) =>
-                      setMinutes(String(clampForgeNumber(Number(e.target.value), 1, 600, 15)))
-                    }
+                    onBlur={(e) => setMinutes(String(parseEstimatedMinutes(e.target.value)))}
                   />
                 )}
               </div>

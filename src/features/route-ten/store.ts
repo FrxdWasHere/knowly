@@ -213,12 +213,151 @@ export function loadRouteTenState(): RouteTenState {
   }
 }
 
-export function saveRouteTenState(state: RouteTenState): void {
+/** Persist; returns false when storage is full/blocked so callers never confirm a save that did not happen. The panel keeps working in memory either way. */
+export function saveRouteTenState(state: RouteTenState): boolean {
   try {
     window.localStorage.setItem(ROUTE_TEN_STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Storage full/blocked: the panel keeps working in memory.
+    return false;
   }
+}
+
+/**
+ * One shared state owner for every mounted bar (public + app) and,
+ * via storage events plus a re-read before each write, for other
+ * tabs. A bar can therefore never write a stale snapshot over a
+ * newer note, and an erase in another tab cannot be undone by a
+ * pre-erase snapshot writing itself back.
+ */
+let sharedState: RouteTenState | null = null;
+/** Raw JSON storage is known to hold; undefined = not read yet. */
+let sharedRaw: string | null | undefined = undefined;
+const sharedListeners = new Set<() => void>();
+
+function notifyShared(): void {
+  for (const listener of [...sharedListeners]) listener();
+}
+
+function ensureSharedState(): RouteTenState {
+  if (sharedState === null) {
+    try {
+      sharedRaw = window.localStorage.getItem(ROUTE_TEN_STORAGE_KEY);
+    } catch {
+      sharedRaw = undefined;
+    }
+    sharedState = parseRouteTenState(sharedRaw ?? null);
+  }
+  return sharedState;
+}
+
+export function getSharedRouteTenState(): RouteTenState {
+  return ensureSharedState();
+}
+
+function onStorageEvent(event: StorageEvent): void {
+  if (event.key !== null && event.key !== ROUTE_TEN_STORAGE_KEY) return;
+  ensureSharedState();
+  const raw = event.key === null ? null : event.newValue;
+  if (raw === sharedRaw) return;
+  const erased = raw === null && sharedRaw !== null;
+  sharedRaw = raw;
+  sharedState = parseRouteTenState(raw);
+  notifyShared();
+  // Let mounted bars drop note/goal drafts of erased data too.
+  if (erased) window.dispatchEvent(new Event(ROUTE_TEN_CLEARED_EVENT));
+}
+
+export function subscribeRouteTenState(listener: () => void): () => void {
+  ensureSharedState();
+  sharedListeners.add(listener);
+  window.addEventListener("storage", onStorageEvent);
+  return () => {
+    sharedListeners.delete(listener);
+    window.removeEventListener("storage", onStorageEvent);
+  };
+}
+
+export interface RouteTenUpdateResult {
+  state: RouteTenState;
+  changed: boolean;
+  /** False when the write failed and the change lives in memory only. */
+  persisted: boolean;
+}
+
+export function updateRouteTenState(
+  fn: (prev: RouteTenState) => RouteTenState,
+): RouteTenUpdateResult {
+  ensureSharedState();
+  // Re-read before writing: if another tab wrote or erased since we
+  // last looked, apply the change on top of that truth instead of
+  // resurrecting our stale snapshot over it.
+  let synced = false;
+  try {
+    const raw = window.localStorage.getItem(ROUTE_TEN_STORAGE_KEY);
+    if (sharedRaw !== undefined && raw !== sharedRaw) {
+      sharedRaw = raw;
+      sharedState = parseRouteTenState(raw);
+      synced = true;
+    }
+  } catch {
+    // Storage blocked: keep working from memory.
+  }
+  const prev = sharedState as RouteTenState;
+  const next = fn(prev);
+  if (next === prev) {
+    if (synced) notifyShared();
+    return { state: prev, changed: false, persisted: true };
+  }
+  sharedState = next;
+  const persisted = saveRouteTenState(next);
+  if (persisted) sharedRaw = JSON.stringify(next);
+  notifyShared();
+  return { state: next, changed: true, persisted };
+}
+
+/**
+ * Resource-selection search params that are safe to keep in copied /
+ * saved addresses (room, print type/id, deck selectors…). Everything
+ * else — auth tokens, codes, invite/returnTo, free-text queries —
+ * is dropped, as is the hash.
+ */
+const SAFE_ADDRESS_PARAMS = new Set([
+  "room",
+  "rooms",
+  "type",
+  "id",
+  "deckId",
+  "deck",
+  "paper",
+  "print",
+  "assessment",
+  "page",
+  "rival",
+  "activityId",
+  "stageId",
+  "part",
+  "mode",
+  "subjects",
+  "bookmarkedOnly",
+  "count",
+  "seed",
+]);
+
+export function safeRouteAddress(href: string): string {
+  const url = new URL(href, "http://knowly.invalid");
+  const params = new URLSearchParams();
+  url.searchParams.forEach((value, key) => {
+    if (
+      SAFE_ADDRESS_PARAMS.has(key) &&
+      value.length <= 200 &&
+      ![...value].some((ch) => ch.charCodeAt(0) < 32)
+    ) {
+      params.append(key, value);
+    }
+  });
+  const query = params.toString();
+  return query ? `${url.pathname}?${query}` : url.pathname;
 }
 
 function withActivity(state: RouteTenState, item: ActivityItem): RouteTenState {
@@ -402,16 +541,19 @@ export function routeContextToMarkdown(ctx: RouteContextExport): string {
 }
 
 export const ROUTE_TEN_CLEARED_EVENT = "knowly:route-ten-cleared";
-/** Erase-everywhere: remove device-local route tools data and tell the mounted bar to reset in-memory state so it cannot re-save. */
+/**
+ * Erase-everywhere: remove device-local route tools data, verify the
+ * key is actually gone, and tell mounted bars to reset in-memory
+ * state (and drafts) so nothing can re-save. Removal failures
+ * propagate so the erase caller reports failure instead of success.
+ */
 export function clearRouteTenState(): void {
-  try {
-    window.localStorage.removeItem(ROUTE_TEN_STORAGE_KEY);
-  } catch {
-    /* verified by caller toast path */
+  window.localStorage.removeItem(ROUTE_TEN_STORAGE_KEY);
+  if (window.localStorage.getItem(ROUTE_TEN_STORAGE_KEY) !== null) {
+    throw new Error("Route tools data could not be removed from this device.");
   }
-  try {
-    window.dispatchEvent(new Event(ROUTE_TEN_CLEARED_EVENT));
-  } catch {
-    /* non-browser */
-  }
+  sharedState = emptyRouteTenState();
+  sharedRaw = null;
+  notifyShared();
+  window.dispatchEvent(new Event(ROUTE_TEN_CLEARED_EVENT));
 }

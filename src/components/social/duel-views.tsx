@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { createDuel } from "@/lib/social/duels";
+import { MAX_DUEL_QUESTIONS, createDuel } from "@/lib/social/duels";
 import { currentRivalrySeasonBoard, type RivalrySeasonEntry } from "@/lib/social/rivalry-seasons";
 import { getCurrentUserId } from "@/lib/social/social-client";
 import { saveShareLink } from "@/lib/share-links";
@@ -432,7 +432,9 @@ export function CreateDuelForm({
   const [questionCount, setQuestionCount] = useState(10);
   const [busy, setBusy] = useState(false);
   const deck = decks.find((d) => d.id === deckId);
-  const maxQuestions = deck?.questions.length ?? 0;
+  // Cap the picker at MAX_DUEL_QUESTIONS before any snapshot is
+  // published in submit(); createDuel enforces the same cap.
+  const maxQuestions = Math.min(deck?.questions.length ?? 0, MAX_DUEL_QUESTIONS);
   const count = Math.max(1, Math.min(questionCount || 1, Math.max(1, maxQuestions)));
 
   const submit = async () => {
@@ -553,6 +555,9 @@ export function CreateDuelForm({
           Both of you play the same {count} questions in the same order (choices still shuffle per
           player). The deck is published as a share snapshot so your friend gets the exact same
           questions.
+          {deck && deck.questions.length > MAX_DUEL_QUESTIONS
+            ? ` Duels cap at ${MAX_DUEL_QUESTIONS} questions, even on bigger decks.`
+            : ""}
         </p>
       </div>
       <Button onClick={() => void submit()} loading={busy} disabled={!deck || maxQuestions === 0}>

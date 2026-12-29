@@ -320,18 +320,69 @@ export async function listLocalSnapshots(): Promise<LocalSnapshotMeta[]> {
 }
 
 /**
+ * Strict key enumeration for erase paths. `storage.keys()` is
+ * fail-open for display: when IndexedDB is unavailable it returns
+ * only the localStorage fallback keys, so an empty result does not
+ * prove an IndexedDB-only copy is absent — repeating it cannot verify
+ * deletion during an outage, and the copy resurfaces on recovery.
+ * This reads the shared store (`knowly-db`/`data`, see lib/storage)
+ * directly and REJECTS when it cannot be inspected, so erasure is
+ * never confirmed blind. Tombstoned keys still enumerate: physical
+ * presence is what an erase must rule out.
+ */
+async function strictStorageKeys(): Promise<string[]> {
+  if (typeof window === "undefined") return storage.keys();
+  const keys = new Set<string>();
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key) keys.add(key);
+  }
+  if (typeof window.indexedDB === "undefined") {
+    // No IndexedDB on this device: localStorage is the only store,
+    // and the fallback enumeration above already covered it.
+    for (const key of await storage.keys()) keys.add(key);
+    return [...keys];
+  }
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = window.indexedDB.open("knowly-db", 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("data")) {
+        request.result.createObjectStore("data");
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error("Local storage could not be inspected for erasure."));
+    request.onblocked = () =>
+      reject(new Error("Local storage could not be inspected for erasure."));
+  });
+  try {
+    const idbKeys = await new Promise<string[]>((resolve, reject) => {
+      const request = db.transaction("data", "readonly").objectStore("data").getAllKeys();
+      request.onsuccess = () => resolve(request.result as string[]);
+      request.onerror = () =>
+        reject(request.error ?? new Error("Local storage could not be inspected for erasure."));
+    });
+    for (const key of idbKeys) keys.add(key);
+  } finally {
+    db.close();
+  }
+  return [...keys];
+}
+
+/**
  * Item 104: deletes every account's stashed local snapshot on this device.
  * Used by "Erase all data" — a device wipe must not leave other people's
  * libraries behind.
  */
 export async function clearAllLocalSnapshots(): Promise<void> {
-  const snapshots = await listLocalSnapshots();
-  await Promise.all(
-    snapshots.map((snapshot) => storage.removeItem(localSnapshotKey(snapshot.userId))),
-  );
-  // Verify by re-reading: an erase must not report success while a
-  // stashed library remains on the device.
-  const remaining = await listLocalSnapshots();
+  const prefix = `${LOCAL_SNAPSHOT_PREFIX}.`;
+  const keys = (await strictStorageKeys()).filter((key) => key.startsWith(prefix));
+  await Promise.all(keys.map((key) => storage.removeItem(key)));
+  // Verify with the same strict enumeration: an erase must not report
+  // success while a stashed library remains on the device, nor while
+  // the store cannot be inspected at all.
+  const remaining = (await strictStorageKeys()).filter((key) => key.startsWith(prefix));
   if (remaining.length > 0) {
     throw new Error("Some saved copies on this device could not be erased.");
   }
@@ -341,12 +392,15 @@ export async function clearAllLocalSnapshots(): Promise<void> {
  * Erase-everywhere: deletes every account's recovery backups on this
  * device and verifies none remain. Recovery backups are full library
  * copies; leaving them behind made "erase everywhere" restorable
- * from Account, contradicting the erase. Throws when any remain.
+ * from Account, contradicting the erase. Throws when any remain — or
+ * when the store cannot be inspected to prove none do.
  */
 export async function clearAllRecoveryBackups(): Promise<void> {
-  const keys = (await storage.keys()).filter((key) => key.startsWith(`${BACKUP_PREFIX}.`));
+  const keys = (await strictStorageKeys()).filter((key) => key.startsWith(`${BACKUP_PREFIX}.`));
   await Promise.all(keys.map((key) => storage.removeItem(key)));
-  const remaining = (await storage.keys()).filter((key) => key.startsWith(`${BACKUP_PREFIX}.`));
+  const remaining = (await strictStorageKeys()).filter((key) =>
+    key.startsWith(`${BACKUP_PREFIX}.`),
+  );
   if (remaining.length > 0) {
     throw new Error("Recovery backups on this device could not be erased.");
   }
@@ -1035,6 +1089,11 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   // its next firing; it is deliberately NOT sticky, or later edits would
   // never auto-sync again. markSynced clears it as a safety.
   const pauseAutoPushRef = useRef(false);
+  // Bumped synchronously when an erase starts. A push timer that fired
+  // before the erase (and queued behind it on the mutex) captured the
+  // old generation; inside the mutex it sees the change and stands
+  // down instead of re-uploading the pre-wipe library over the erase.
+  const eraseGenerationRef = useRef(0);
   // Single-flight + retry state: every cloud operation runs through
   // one mutex; a failed push stays dirty and retries with capped
   // exponential backoff and on `online`, instead of wedging auto-sync
@@ -1400,9 +1459,20 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         }
         pushInFlightRef.current = true;
         let failed = false;
+        let skippedForErase = false;
+        const generationAtFire = eraseGenerationRef.current;
         void runExclusiveRef
-          .current(() =>
-            runCloudPush({
+          .current(() => {
+            // Re-check inside the mutex, before capturing: this push
+            // may have queued behind an erase that started after the
+            // timer fired (pause not yet set, generation not yet
+            // bumped). Running now would capture the pre-wipe library
+            // from stateRef and CAS it back over the erased copy.
+            if (pauseAutoPushRef.current || eraseGenerationRef.current !== generationAtFire) {
+              skippedForErase = true;
+              return Promise.resolve();
+            }
+            return runCloudPush({
               userId: currentUserId,
               isStillCurrent: () => userRef.current?.id === currentUserId,
               captureSnapshot: () => captureSnapshot(stateRef.current),
@@ -1427,14 +1497,22 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
                   conflictResolverRef.current = resolve;
                   setPendingConflict(conflict);
                 }),
-            }),
-          )
+            });
+          })
           .catch(() => {
             failed = true;
           })
           .finally(() => {
             pushInFlightRef.current = false;
             if (userRef.current?.id !== currentUserId) return;
+            if (skippedForErase) {
+              // Superseded by an erase/wipe: neither a success (do not
+              // clear the dirty marker as if synced — a failed erase
+              // still owes this push, and its error status re-arms
+              // the retry) nor a failure to retry against the erase.
+              pushQueuedRef.current = false;
+              return;
+            }
             if (failed) {
               // Stay dirty and retry with backoff — one offline edit
               // must not wedge auto-sync until a manual retry.
@@ -1562,102 +1640,116 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
    * device last saw the copy — a cloud failure leaves the local library
    * intact, so callers must only wipe the device after this resolves.
    */
-  const eraseCloudCopy = useCallback(
-    () =>
-      runExclusiveRef.current(async () => {
-        if (!user) throw new Error("Sign in before erasing your cloud copy.");
-        setStatus("syncing");
-        setError(null);
-        setNotice(null);
-        try {
-          const latest = await loadCloudAppState(user.id);
-          if (!latest) throw new Error("There is no cloud copy to erase.");
-          // Identity re-check after every await (item #86): an account
-          // switch mid-erase must never credit the new account with the
-          // old account's erasure, or let Settings wipe this device on
-          // that basis. The cleanup RPC is likewise bound to the account
-          // that started the erase.
+  const eraseCloudCopy = useCallback(() => {
+    if (!user) return Promise.reject(new Error("Sign in before erasing your cloud copy."));
+    // Pause + generation bump synchronously, before queueing on the
+    // mutex: a push timer firing while the erase waits or runs must
+    // stand down inside the mutex instead of re-uploading the
+    // pre-wipe library over the erased copy.
+    pauseAutoPushRef.current = true;
+    eraseGenerationRef.current += 1;
+    return runExclusiveRef.current(async () => {
+      setStatus("syncing");
+      setError(null);
+      setNotice(null);
+      try {
+        const latest = await loadCloudAppState(user.id);
+        if (!latest) throw new Error("There is no cloud copy to erase.");
+        // Identity re-check after every await (item #86): an account
+        // switch mid-erase must never credit the new account with the
+        // old account's erasure, or let Settings wipe this device on
+        // that basis. The cleanup RPC is likewise bound to the account
+        // that started the erase.
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          throw new Error("Your account changed while erasing, so nothing was erased.");
+        }
+        // A retry resuming against the committed empty revision must not
+        // back that empty revision up: recovery backups keep only the
+        // newest few, so repeated empty backups would prune the backup
+        // of the original library before cleanup ever succeeds. The
+        // empty revision holds nothing, so skipping loses nothing.
+        // Refuse a certain conflict before touching recovery backups:
+        // if another device published a successor after a partially
+        // completed erase, backing that successor up on every retry
+        // would prune the original library's backup (see
+        // eraseWillConflict).
+        if (eraseWillConflict(remoteAt.current, latest)) {
+          throw new Error(
+            "The cloud copy changed on another device, so nothing more was erased. " +
+              "Sync this device and review the newer copy before erasing again.",
+          );
+        }
+        const resumingErase = isCommittedEraseRevision(latest.state);
+        if (!resumingErase) {
+          await saveRecoveryBackup(user.id, latest.state);
           if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
             throw new Error("Your account changed while erasing, so nothing was erased.");
           }
-          // A retry resuming against the committed empty revision must not
-          // back that empty revision up: recovery backups keep only the
-          // newest few, so repeated empty backups would prune the backup
-          // of the original library before cleanup ever succeeds. The
-          // empty revision holds nothing, so skipping loses nothing.
-          // Refuse a certain conflict before touching recovery backups:
-          // if another device published a successor after a partially
-          // completed erase, backing that successor up on every retry
-          // would prune the original library's backup (see
-          // eraseWillConflict).
-          if (eraseWillConflict(remoteAt.current, latest)) {
-            throw new Error(
-              "The cloud copy changed on another device, so nothing more was erased. " +
-                "Sync this device and review the newer copy before erasing again.",
-            );
-          }
-          const resumingErase = isCommittedEraseRevision(latest.state);
-          if (!resumingErase) {
-            await saveRecoveryBackup(user.id, latest.state);
-            if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
-              throw new Error("Your account changed while erasing, so nothing was erased.");
-            }
-          }
-          const empty = freshDefaultSnapshot();
-          const expectedUpdatedAt = eraseExpectedUpdatedAt(remoteAt.current, latest);
-          // requireChunkCleanup: erasure is only confirmed once the old
-          // chunk generations are actually deleted, not just unreferenced.
-          // If cleanup fails after the empty manifest commits, a retry
-          // resumes against that empty revision (eraseExpectedUpdatedAt)
-          // instead of reporting a false conflict.
-          const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt, {
-            requireChunkCleanup: true,
-          });
-          if (!updatedAt) {
-            throw new Error("The cloud copy changed on another device — try erasing it again.");
-          }
-          if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
-            throw new Error(
-              "Your account changed while erasing, so this device was left untouched. " +
-                "Sign back in and erase again to confirm the cloud copy is gone.",
-            );
-          }
-          // The sweep is bound to this erase revision in the database;
-          // re-read once more so a replacement published while cleanup ran
-          // is reported as a superseded erase, never as a confirmed one
-          // (Settings wipes this device on this resolution).
-          const confirmed = await loadCloudAppState(user.id);
-          if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
-            throw new Error(
-              "Your account changed while erasing, so this device was left untouched. " +
-                "Sign back in and erase again to confirm the cloud copy is gone.",
-            );
-          }
-          if (!isEraseStillCurrent(confirmed, updatedAt)) {
-            throw new Error(
-              "Another device published a new cloud copy while the erase was " +
-                "finishing, so the erasure was not confirmed and that newer copy " +
-                "was left untouched. Your local library was left untouched — sync " +
-                "this device, review the cloud copy, then erase again if you " +
-                "still want it gone.",
-            );
-          }
-          markSynced(user.id, updatedAt, empty);
-          setNotice(
-            resumingErase
-              ? "Cloud copy erased — it was already empty, so cleanup was all that remained."
-              : "Cloud copy erased.",
-          );
-          setStatus("synced");
-        } catch (syncError: unknown) {
-          console.error("[Cloud sync] Could not erase the cloud copy:", syncError);
-          setError(describeError(syncError));
-          setStatus("error");
-          throw syncError;
         }
-      }),
-    [user, markSynced],
-  );
+        const empty = freshDefaultSnapshot();
+        const expectedUpdatedAt = eraseExpectedUpdatedAt(remoteAt.current, latest);
+        // requireChunkCleanup: erasure is only confirmed once the old
+        // chunk generations are actually deleted, not just unreferenced.
+        // If cleanup fails after the empty manifest commits, a retry
+        // resumes against that empty revision (eraseExpectedUpdatedAt)
+        // instead of reporting a false conflict.
+        const updatedAt = await replaceCloudAppState(user.id, empty, expectedUpdatedAt, {
+          requireChunkCleanup: true,
+        });
+        if (!updatedAt) {
+          throw new Error("The cloud copy changed on another device — try erasing it again.");
+        }
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          throw new Error(
+            "Your account changed while erasing, so this device was left untouched. " +
+              "Sign back in and erase again to confirm the cloud copy is gone.",
+          );
+        }
+        // The sweep is bound to this erase revision in the database;
+        // re-read once more so a replacement published while cleanup ran
+        // is reported as a superseded erase, never as a confirmed one
+        // (Settings wipes this device on this resolution).
+        const confirmed = await loadCloudAppState(user.id);
+        if (!isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          throw new Error(
+            "Your account changed while erasing, so this device was left untouched. " +
+              "Sign back in and erase again to confirm the cloud copy is gone.",
+          );
+        }
+        if (!isEraseStillCurrent(confirmed, updatedAt)) {
+          throw new Error(
+            "Another device published a new cloud copy while the erase was " +
+              "finishing, so the erasure was not confirmed and that newer copy " +
+              "was left untouched. Your local library was left untouched — sync " +
+              "this device, review the cloud copy, then erase again if you " +
+              "still want it gone.",
+          );
+        }
+        markSynced(user.id, updatedAt, empty);
+        // markSynced clears the pause as a safety; the erase pause
+        // must outlive it until Settings wipes the device and the
+        // auto-push effect consumes it, or a queued push could run
+        // against the pre-wipe library in between.
+        pauseAutoPushRef.current = true;
+        setNotice(
+          resumingErase
+            ? "Cloud copy erased — it was already empty, so cleanup was all that remained."
+            : "Cloud copy erased.",
+        );
+        setStatus("synced");
+      } catch (syncError: unknown) {
+        // Nothing was erased: release the pause so ordinary sync
+        // resumes. Pushes queued during the attempt still stand
+        // down on the generation change; the dirty marker + error
+        // status re-arm their retry.
+        pauseAutoPushRef.current = false;
+        console.error("[Cloud sync] Could not erase the cloud copy:", syncError);
+        setError(describeError(syncError));
+        setStatus("error");
+        throw syncError;
+      }
+    });
+  }, [user, markSynced]);
 
   /**
    * Fix #1: one-shot pause for the auto-push effect, used before an

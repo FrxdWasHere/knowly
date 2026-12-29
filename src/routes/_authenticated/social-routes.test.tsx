@@ -252,6 +252,16 @@ describe("R-2: study-rooms redirects keep the code", () => {
     expect(options.search).toMatchObject({ rooms: true });
   });
 
+  it("mixed-case bare /Study-Rooms still redirects (router matching is case-insensitive)", () => {
+    const options = redirectOptions(() =>
+      parentBeforeLoad({ location: { pathname: "/Study-Rooms/" } }),
+    );
+    expect(options.to).toBe("/chat");
+    expect(options.search).toMatchObject({ rooms: true });
+    // A mixed-case base WITH a code still falls through to the child.
+    expect(() => parentBeforeLoad({ location: { pathname: "/Study-Rooms/ABC123" } })).not.toThrow();
+  });
+
   it("parent does not pre-empt /study-rooms/$code (the R-2 bug)", () => {
     expect(() => parentBeforeLoad({ location: { pathname: "/study-rooms/ABC123" } })).not.toThrow();
   });

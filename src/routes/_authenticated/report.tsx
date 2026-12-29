@@ -44,28 +44,27 @@ export const Route = createFileRoute("/_authenticated/report")({
   ),
 });
 
-function dayStart(ts: number) {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function isoDate(ts: number) {
-  return dayKey(ts);
-}
-
-/** Calendar-day offset (not fixed 24h steps, which drift across DST). */
-function daysAgoIso(days: number) {
+/**
+ * Preset range ending today, `daysAgo` calendar days back (not fixed
+ * 24h steps, which drift across DST). Both endpoints derive from one
+ * read of the clock: deriving `from` at click time but `to` from a
+ * render-time `today` mixed two days when the page sat idle across
+ * midnight, shrinking "Last 7 days" to 6 (CodeRabbit PR #127).
+ */
+function presetRange(daysAgo: number) {
   const now = new Date();
-  return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
+  return {
+    from: dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo)),
+    to: dayKey(now),
+  };
 }
 
 function ReportPage() {
   const { state } = useKnowly();
 
-  const today = dayStart(Date.now());
-  const [from, setFrom] = useState(daysAgoIso(29));
-  const [to, setTo] = useState(isoDate(today));
+  const [initialRange] = useState(() => presetRange(29));
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
 
   const range = useMemo(() => parseReportRange(from, to), [from, to]);
   const summary = useMemo(
@@ -134,8 +133,9 @@ function ReportPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setFrom(daysAgoIso(6));
-                setTo(isoDate(today));
+                const preset = presetRange(6);
+                setFrom(preset.from);
+                setTo(preset.to);
               }}
             >
               Last 7 days
@@ -144,8 +144,9 @@ function ReportPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setFrom(daysAgoIso(29));
-                setTo(isoDate(today));
+                const preset = presetRange(29);
+                setFrom(preset.from);
+                setTo(preset.to);
               }}
             >
               Last 30 days
@@ -209,7 +210,20 @@ function ReportPage() {
                 <p className="sr-only">
                   {summary.daily.map((d) => `${d.key}: ${d.answered} questions`).join(". ")}.
                 </p>
-                <div className="mt-3 flex h-28 items-end gap-1" aria-hidden="true">
+                {/* Gap shrinks with range length: the zero-filled daily
+                    series can hold a full year (366 bars), where a fixed
+                    gap-1 alone needs ~1.5k px and the bars collapse to
+                    zero width on mobile/print (CodeRabbit PR #127). */}
+                <div
+                  className={`mt-3 flex h-28 items-end ${
+                    summary.daily.length <= 31
+                      ? "gap-1"
+                      : summary.daily.length <= 92
+                        ? "gap-px"
+                        : "gap-0"
+                  }`}
+                  aria-hidden="true"
+                >
                   {summary.daily.map((d) => (
                     <div
                       key={d.key}

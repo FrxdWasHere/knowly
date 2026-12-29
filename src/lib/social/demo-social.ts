@@ -29,6 +29,7 @@
  * and the activity feed all serve demo seed data the same way.
  */
 import { createId } from "../id";
+import { brokeredPreviewStorage } from "@/integrations/supabase/previewAuthStorage";
 import type { SharedResource } from "../share-content";
 import { getCurrentUserId, socialError, type SocialResult } from "./social-client";
 import type { FeedItem, NewActivityEvent } from "./activity";
@@ -202,6 +203,45 @@ export function hasStoredAuthSession(): boolean {
   }
 }
 
+let brokerSessionProbe: Promise<boolean> | null = null;
+
+/**
+ * Session presence through the configured auth storage, including a
+ * broker-backed session in a framed preview: there the real session
+ * can live in the editor broker with no local `sb-*-auth-token` key,
+ * so the localStorage scan above misses it and demo data would win
+ * over the real account. The configured storage's getItem retrieves
+ * (and seeds localStorage with) that session. Outside a framed
+ * preview the configured storage IS localStorage, the scan already
+ * answered, and this stays synchronous and network-free — ordinary
+ * demo browsing never probes. The broker probe is cached per page
+ * load: a positive result seeds the local key (the scan answers from
+ * then on), and re-asking a silent broker would stall every guard.
+ */
+export async function hasConfiguredAuthSession(): Promise<boolean> {
+  if (hasStoredAuthSession()) return true;
+  if (typeof window === "undefined" || !window.location) return false;
+  let storage: ReturnType<typeof brokeredPreviewStorage>;
+  try {
+    storage = brokeredPreviewStorage();
+  } catch {
+    return false;
+  }
+  if (!storage || storage === window.localStorage) return false;
+  brokerSessionProbe ??= (async () => {
+    try {
+      const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
+      if (!url) return false;
+      // Supabase's default storage key: sb-<project-ref>-auth-token.
+      const ref = new URL(url).hostname.split(".")[0];
+      return Boolean(await storage.getItem(`sb-${ref}-auth-token`));
+    } catch {
+      return false;
+    }
+  })();
+  return brokerSessionProbe;
+}
+
 /**
  * True only when a demo dataset is stored AND nobody is signed in.
  * This is the guard every social function uses: a signed-in user always
@@ -214,7 +254,7 @@ export function hasStoredAuthSession(): boolean {
  */
 export async function isDemoSocialActive(): Promise<boolean> {
   if (!hasDemoSocial()) return false;
-  if (!hasStoredAuthSession()) return true;
+  if (!(await hasConfiguredAuthSession())) return true;
   return (await getCurrentUserId()) === null;
 }
 

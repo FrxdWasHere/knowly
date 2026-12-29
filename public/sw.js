@@ -5,8 +5,12 @@ const PRECACHE_URL = `/knowly-precache.json?v=${encodeURIComponent(VERSION)}`;
 const CORE_ASSETS = ["/manifest.webmanifest", "/knowly-icon.png", "/favicon.png"];
 // Demo profile/social data (~2.79 MB gzip): NOT install-precached and
 // NOT idle-filled — every visitor used to pay that download and quota
-// for a demo most never open. Served cache-first here, so the first
-// (online) demo entry runtime-caches it and later demo entries load
+// for a demo most never open. Served cache-first here. After a
+// successful demo entry the page itself writes both responses into
+// STATIC_CACHE via Cache Storage (cacheDemoAssetsForOffline in
+// src/lib/demo-session.ts), which also works when entry precedes SW
+// control — this fetch handler's runtime caching is the backstop for
+// entries made while controlled. Either way later demo entries load
 // offline. Tradeoff: a never-entered demo needs network once.
 const DEMO_ASSETS = ["/sample-profile.json", "/sample-social.json"];
 const CORE_PAGES = ["/", "/dashboard"];

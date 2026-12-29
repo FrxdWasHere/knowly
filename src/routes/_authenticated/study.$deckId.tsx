@@ -32,7 +32,10 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { InteractiveQuestion } from "@/components/questions/interactive-question";
+import {
+  InteractiveQuestion,
+  isInteractiveComplete,
+} from "@/components/questions/interactive-question";
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { QuestionTutorPanel } from "@/components/questions/question-tutor-panel";
 import { PauseCardButton } from "@/components/srs/pause-card-button";
@@ -212,6 +215,11 @@ function RoundsSession() {
     revealed?: boolean;
   }>(null);
   const [revealed, setRevealed] = useState(false);
+  // Reveal HISTORY, separate from visibility: Space toggles `revealed`
+  // back off, but an answer once seen stays seen for grading — without
+  // this, reveal -> Space -> pick the known option earned full grade/XP
+  // (CodeRabbit PR #127). Cleared only when the question resets.
+  const [everRevealed, setEverRevealed] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
   const [eliminated, setEliminated] = useState<string[]>([]);
   const [optionsShown, setOptionsShown] = useState(false);
@@ -253,6 +261,7 @@ function RoundsSession() {
     setSelected(null);
     setFeedback(null);
     setRevealed(false);
+    setEverRevealed(false);
     setExplainOpen(false);
     setEliminated([]);
     setOptionsShown(false);
@@ -360,9 +369,10 @@ function RoundsSession() {
       const isRetry = againGraded.current.has(question.id);
       // Reveal-before-submit: the answer was seen before grading, so the
       // SRS grade is capped at "hard" and no XP is earned (flashcards
-      // exempt — reveal-then-self-mark is their flow). Typed input is
-      // frozen at reveal, so a correct entry was typed unseen.
-      const revealedBeforeSubmit = revealed && question.type !== "flashcard";
+      // exempt — reveal-then-self-mark is their flow). Keyed on reveal
+      // history, not current visibility: Space can hide the answer
+      // again, but it cannot un-see it.
+      const revealedBeforeSubmit = (revealed || everRevealed) && question.type !== "flashcard";
       const grade = gradeFromOutcome(outcome, record.timeMs, {
         type: question.type,
         // A hint (or an explanation, which reveals the answer) means the
@@ -419,6 +429,7 @@ function RoundsSession() {
       combo,
       deck,
       eliminated,
+      everRevealed,
       isBoss,
       modeMeta.xpMultiplier,
       question,
@@ -519,11 +530,13 @@ function RoundsSession() {
 
   const reveal = () => {
     setRevealed(true);
+    setEverRevealed(true);
     if (!optionsShown) setOptionsShown(true);
   };
 
   const explain = () => {
     setRevealed(true);
+    setEverRevealed(true);
     setOptionsShown(true);
     setExplainOpen(true);
     setShowHintText(true);
@@ -588,13 +601,24 @@ function RoundsSession() {
       }
       // 1-4 grading: multiple-choice options in their shuffled display
       // order (grading is by option text, so shuffle is preserved),
-      // 1/2 for true-false, and 1 missed / 2 knew-it on a revealed
-      // flashcard — the same left-is-miss order Cram uses.
+      // 1/2 for true-false, and 1 missed / 2 knew-it once revealed
+      // (flashcard, multiple-choice, true-false — the types showing the
+      // self-grading buttons) — the same left-is-miss order Cram uses.
+      // Revealed self-grading is dispatched first so 1/2 can never be
+      // read as option shortcuts after a reveal (CodeRabbit PR #127).
       if (!feedback && !e.metaKey && !e.ctrlKey && !e.altKey && question) {
         const digit = ["1", "2", "3", "4"].indexOf(e.key);
         if (digit >= 0) {
           const optionsVisible = !thinkFirst || optionsShown || revealed;
-          if (question.type === "multiple-choice" && optionsVisible && !revealed) {
+          if (
+            revealed &&
+            digit < 2 &&
+            (question.type === "flashcard" ||
+              question.type === "multiple-choice" ||
+              question.type === "true-false")
+          ) {
+            commit(digit === 0 ? "incorrect" : "correct");
+          } else if (question.type === "multiple-choice" && optionsVisible && !revealed) {
             const option = displayQuestion?.options?.[digit];
             if (option && !eliminated.includes(option)) {
               setSelected(option);
@@ -604,8 +628,6 @@ function RoundsSession() {
             const option = digit === 0 ? "true" : "false";
             setSelected(option);
             commit(checkAnswer(question, option) ? "correct" : "incorrect", option);
-          } else if (question.type === "flashcard" && revealed && digit < 2) {
-            commit(digit === 0 ? "incorrect" : "correct");
           }
         }
       }
@@ -1498,9 +1520,25 @@ function RoundsSession() {
                 revealed={revealed}
               />
               {!revealed ? (
-                <Button className="min-h-[44px]" onClick={reveal}>
-                  <Eye /> Reveal answer
-                </Button>
+                // Submit BEFORE reveal: with only Reveal here, every
+                // interactive answer entered commit as revealed-before-
+                // submit — grade capped at "hard", zero XP — even when
+                // completed unaided (CodeRabbit PR #127). Reveal stays
+                // available; choosing it first keeps the cap/no-XP rule.
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="min-h-[44px]"
+                    disabled={!isInteractiveComplete(displayQuestion ?? question, input)}
+                    onClick={() =>
+                      commit(checkAnswer(question, input) ? "correct" : "incorrect", input)
+                    }
+                  >
+                    <Check /> Submit
+                  </Button>
+                  <Button variant="outline" className="min-h-[44px]" onClick={reveal}>
+                    <Eye /> Reveal answer
+                  </Button>
+                </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   <Button

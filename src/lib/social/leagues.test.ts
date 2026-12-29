@@ -44,7 +44,7 @@ vi.mock("./profiles", () => ({
     }),
 }));
 
-import { getLeagueStandings, syncWeeklyXp } from "./leagues";
+import { getLeagueStandings, syncWeeklyXp, weeklyXpToPublish } from "./leagues";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -149,6 +149,51 @@ describe("syncWeeklyXp — max-wins guard (Item 77)", () => {
     expect(result.ok).toBe(true);
     const upsert = builders[1].calls.find(([m]) => m === "upsert");
     expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 80 });
+  });
+});
+
+describe("syncWeeklyXp — inflated-total reconciliation", () => {
+  // Ordinary 100 + legacy duel bonus 25 + live-room 30, all in the
+  // week; the accumulator (and a previously published row) counted
+  // all 155 before bonus/live-room XP was excluded from leagues.
+  const history = [
+    { date: mondayNoon, xpEarned: 100 },
+    { date: mondayNoon, xpEarned: 25, isDuelWinBonus: true },
+    { date: mondayNoon, xpEarned: 30, isLiveRoom: true },
+  ];
+  const accumulator = { [WEEK]: 155 };
+
+  it("lowers a published total inflated by excluded XP to the corrected total", async () => {
+    const builders = mockLeagueEntries(155, { user_id: "user-a", week_start: WEEK, xp: 100 });
+    const result = await syncWeeklyXp(history, WEEK, accumulator);
+    expect(result.ok).toBe(true);
+    const upsert = builders[1].calls.find(([m]) => m === "upsert");
+    expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 100 });
+  });
+
+  it("does not lower again once reconciled (one-time)", async () => {
+    const builders = mockLeagueEntries(100, { user_id: "user-a", week_start: WEEK, xp: 100 });
+    const result = await syncWeeklyXp(history, WEEK, accumulator);
+    expect(result.ok).toBe(true);
+    const upsert = builders[1].calls.find(([m]) => m === "upsert");
+    expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 100 });
+  });
+
+  it("a stale device cannot lower a total whose gap exceeds the excluded XP", async () => {
+    const builders = mockLeagueEntries(500, { user_id: "user-a", week_start: WEEK, xp: 500 });
+    const result = await syncWeeklyXp(history, WEEK, accumulator);
+    expect(result.ok).toBe(true);
+    const upsert = builders[1].calls.find(([m]) => m === "upsert");
+    expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 500 });
+  });
+
+  it("weeklyXpToPublish: max-wins except a fully-explained excess", () => {
+    expect(weeklyXpToPublish(null, 80, 0)).toBe(80);
+    expect(weeklyXpToPublish(100, 300, 0)).toBe(300);
+    expect(weeklyXpToPublish(500, 120, 0)).toBe(500); // ordinary stale device
+    expect(weeklyXpToPublish(500, 100, 55)).toBe(500); // gap not explained
+    expect(weeklyXpToPublish(155, 100, 55)).toBe(100); // exact inflation
+    expect(weeklyXpToPublish(130, 100, 55)).toBe(100); // excess within excluded
   });
 });
 

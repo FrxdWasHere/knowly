@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { GitMerge, Split, ArrowRight, Trash2 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -42,9 +42,54 @@ export const Route = createFileRoute("/_authenticated/deck-tools")({
   ),
 });
 
+/** Structural equality for plain deck data (objects/arrays/primitives). */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
+  }
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  return (
+    aKeys.length === bKeys.length &&
+    aKeys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(b, key) &&
+        deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
+/**
+ * An Undo is only safe while every output deck still exists exactly
+ * as the operation left it and no original has reappeared. Otherwise
+ * restoring the pre-operation snapshots would silently discard work
+ * saved since (e.g. notes edited on an output deck), or duplicate
+ * content another operation already consumed/restored.
+ */
+export function canUndoDeckOperation(
+  currentDecks: readonly Deck[],
+  outputs: readonly Deck[],
+  originals: readonly Deck[],
+): boolean {
+  if (originals.some((original) => currentDecks.some((deck) => deck.id === original.id))) {
+    return false;
+  }
+  return outputs.every((output) => {
+    const current = currentDecks.find((deck) => deck.id === output.id);
+    return current !== undefined && deepEqual(current, output);
+  });
+}
+
 function DeckToolsPage() {
   const { state, setState } = useKnowly();
   const router = useRouter();
+  // Latest decks for Undo callbacks, whose toast closure captures the
+  // decks from operation time — staleness must be judged against now.
+  const decksRef = useRef(state.decks);
+  decksRef.current = state.decks;
 
   // Merge state
   const [mergeIds, setMergeIds] = useState<string[]>([]);
@@ -124,16 +169,24 @@ function DeckToolsPage() {
     toast.success(`Merged ${originals.length} decks into “${merged.title}”.`, {
       action: {
         label: "Undo",
-        onClick: () =>
-          setState((s) => ({
-            ...s,
-            // Remove only the merged deck and restore the originals, so
-            // unrelated deck changes made since are not clobbered.
-            decks: [
-              ...s.decks.filter((d) => d.id !== merged.id && !originals.some((o) => o.id === d.id)),
-              ...originals,
-            ],
-          })),
+        onClick: () => {
+          if (!canUndoDeckOperation(decksRef.current, [merged], originals)) {
+            toast.error("Can't undo — the merged deck has changed since. Your newer work is kept.");
+            return;
+          }
+          setState((s) =>
+            // Re-check at apply time: state may have moved again
+            // between the click and this updater running.
+            canUndoDeckOperation(s.decks, [merged], originals)
+              ? {
+                  ...s,
+                  // Remove only the merged deck and restore the originals, so
+                  // unrelated deck changes made since are not clobbered.
+                  decks: [...s.decks.filter((d) => d.id !== merged.id), ...originals],
+                }
+              : s,
+          );
+        },
       },
     });
     setMergeIds([]);
@@ -160,16 +213,20 @@ function DeckToolsPage() {
     toast.success(`Split “${original.title}” into ${newDecks.length} decks.`, {
       action: {
         label: "Undo",
-        onClick: () =>
-          setState((s) => ({
-            ...s,
-            decks: [
-              ...s.decks.filter(
-                (d) => d.id !== original.id && !newDecks.some((n) => n.id === d.id),
-              ),
-              original,
-            ],
-          })),
+        onClick: () => {
+          if (!canUndoDeckOperation(decksRef.current, newDecks, [original])) {
+            toast.error("Can't undo — a split deck has changed since. Your newer work is kept.");
+            return;
+          }
+          setState((s) =>
+            canUndoDeckOperation(s.decks, newDecks, [original])
+              ? {
+                  ...s,
+                  decks: [...s.decks.filter((d) => !newDecks.some((n) => n.id === d.id)), original],
+                }
+              : s,
+          );
+        },
       },
     });
     setSplitId("");

@@ -92,6 +92,22 @@ export function backfillLeagueXpWeek(history: SessionLike[], weekStart: string):
 }
 
 /**
+ * XP in `history` for the week that must never count as league XP:
+ * legacy duel-win-bonus summaries (local-only) and live-room
+ * summaries (rooms award no XP). `syncWeeklyXp` uses this to tell an
+ * inflated published total apart from a stale device's smaller one.
+ */
+export function excludedWeeklyXp(history: SessionLike[], weekStart: string): number {
+  let excluded = 0;
+  for (const session of history) {
+    if (session.isDuelWinBonus !== true && session.isLiveRoom !== true) continue;
+    if (typeof session.xpEarned !== "number" || session.xpEarned <= 0) continue;
+    if (isInWeek(new Date(session.date), weekStart)) excluded += session.xpEarned;
+  }
+  return excluded;
+}
+
+/**
  * Resolve a week's league XP: the accumulator wins when it has an
  * entry for the week (it counts every session, truncated or not);
  * otherwise fall back to aggregating the history we still hold.
@@ -102,8 +118,14 @@ export function resolveWeeklyXp(
   weekStart: string,
 ): number {
   const entry = accumulator?.[weekStart];
-  if (typeof entry === "number" && entry >= 0) return entry;
-  return aggregateWeeklyXp(history, weekStart);
+  if (typeof entry !== "number" || entry < 0) return aggregateWeeklyXp(history, weekStart);
+  // Legacy accumulators were incremented for duel-bonus / live-room
+  // summaries too, before those were excluded from league XP. Subtract
+  // the excluded XP still visible in history so it cannot be published
+  // via the saved total; ordinary XP already truncated out of history
+  // stays counted (it is in the accumulator but not in either sum).
+  const excluded = excludedWeeklyXp(history, weekStart);
+  return Math.max(aggregateWeeklyXp(history, weekStart), entry - excluded, 0);
 }
 
 /** Aggregate one week of XP for many users at once (keyed by user id). */

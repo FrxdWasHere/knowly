@@ -48,6 +48,7 @@ import {
   markRaceDayStudied,
 } from "./social/streak-races";
 import { DUEL_WIN_BONUS_XP } from "./social/duel-scoring";
+import { localDayKey } from "./social/league-logic";
 import type { SessionSummary } from "./types";
 import type { RecordSessionInput } from "@/store/knowly";
 import type { Duel } from "./social/types";
@@ -138,8 +139,21 @@ export async function syncSocialAfterSession(input: {
             // Item 68: backfill every race day present in local
             // studyDays first — a day studied while offline (or
             // before this race was ever synced) counts — then mark
-            // today and judge the race.
-            if (input.studyDays) await backfillRaceDays(race.id, input.studyDays);
+            // today and judge the race. Legacy live-room summaries
+            // added their answers to studyDays before rooms stopped
+            // counting as study: subtract the tagged contributions
+            // still visible in history so a live-room-only day cannot
+            // become a completed race day, while a day that also has
+            // ordinary study keeps its remaining count.
+            if (input.studyDays) {
+              const raceDays = { ...input.studyDays };
+              for (const session of input.history) {
+                if (session.isLiveRoom !== true || session.answered <= 0) continue;
+                const day = localDayKey(new Date(session.date));
+                if (day in raceDays) raceDays[day] = Math.max(0, raceDays[day] - session.answered);
+              }
+              await backfillRaceDays(race.id, raceDays);
+            }
             await markRaceDayStudied(race.id);
             await evaluateRace(race.id);
           } catch {

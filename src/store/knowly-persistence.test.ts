@@ -7,6 +7,7 @@ import {
   recoverCorruptState,
   loadCorruptState,
   discardCorruptState,
+  clearCorruptStateVerified,
   formatDroppedCounts,
   withPreservedExamQuestions,
   PRESERVED_QUESTIONS_KEY,
@@ -1321,5 +1322,28 @@ describe("normalizeState — Proper Exams (PR #94 A1/A4, finding 28)", () => {
     pruned.decks = [];
     const restored = normalizeState(pruned as never);
     expect(restored.decks).toEqual([]);
+  });
+});
+
+describe("clearCorruptStateVerified (erase fails closed)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rejects when IndexedDB is unavailable instead of trusting a tombstone", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+      indexedDB: {
+        open: () => {
+          const request: Record<string, unknown> = { error: new Error("IDB unavailable") };
+          queueMicrotask(() => (request.onerror as () => void)?.());
+          return request;
+        },
+      },
+    });
+    await expect(clearCorruptStateVerified()).rejects.toThrow(/could not be erased/);
   });
 });

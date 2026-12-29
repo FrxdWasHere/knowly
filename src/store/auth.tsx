@@ -9,7 +9,7 @@ import {
   exitDemoSession,
   isDemoNetworkGateActive,
 } from "@/lib/demo-session";
-import { getDemoSocial } from "@/lib/social/demo-social";
+import { getDemoSocial, hasConfiguredAuthSession } from "@/lib/social/demo-social";
 
 /** Client password floor (SEC-18); the server policy may be stricter. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -111,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Supabase session, do not touch Supabase at all (getSession /
   // onAuthStateChange can refresh a token over the network, and the
   // demo must not connect). Exiting the demo bumps demoTick, which
-  // re-runs this effect and initialises auth then. Once initialised,
-  // later demo ticks never re-subscribe.
+  // re-runs this effect and initialises auth then; entering the demo
+  // tears the subscription down and clears the flag with it.
   const authInitializedRef = useRef(false);
   useEffect(() => {
     if (!configured) {
@@ -123,7 +123,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isDemoNetworkGateActive()) {
       setSession(null);
       setLoading(false);
-      return;
+      // A broker-backed session (framed preview) has no local auth
+      // token for the gate's scan to find. Probe the configured
+      // storage once: a hit seeds localStorage, and bumping demoTick
+      // re-runs this effect with the gate lifted so the real account
+      // wins. Outside a framed preview the probe is a no-op and
+      // ordinary demo browsing stays network-free.
+      let cancelled = false;
+      void hasConfiguredAuthSession().then((found) => {
+        if (found && !cancelled) setDemoTick((tick) => tick + 1);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     authInitializedRef.current = true;
 
@@ -169,13 +181,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       subscription.unsubscribe();
+      // The flag must track the subscription's lifetime: entering the
+      // demo unsubscribes via this cleanup, and a stale `true` would
+      // block re-subscribing after leaving the demo — a later
+      // password sign-in would then never update `user`.
+      authInitializedRef.current = false;
     };
     // demoTick: re-check the gate when the demo session starts/ends.
   }, [demoTick]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
     if (authError) throw friendlyAuthError(authError);
+    // Apply the returned session directly; the auth listener remains
+    // the source for later events, but sign-in must not depend on it.
+    if (data.session) {
+      setSession(data.session);
+      setLoading(false);
+    }
   }, []);
 
   const signUpWithEmail = useCallback(async (email: string, password: string) => {

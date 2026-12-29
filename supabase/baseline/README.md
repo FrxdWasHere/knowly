@@ -47,7 +47,7 @@ No agent runs this against the live project. Fred (the project owner) runs
 step 1; everything after works from the private output.
 
 1. **Dump (private, never committed).** From a linked checkout:
-   `supabase db dump --schema-only -f ~/knowly-schema-private.sql`
+   `supabase db dump -f ~/knowly-schema-private.sql`
    (add `--schema public,storage` if storage policies are omitted), plus the
    migration-history and catalog queries listed in
    `docs/supabase-baseline-prep.md` ("What Fred must run"). Keep the output

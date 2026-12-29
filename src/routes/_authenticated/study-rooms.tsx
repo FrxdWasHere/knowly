@@ -18,7 +18,11 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 export const Route = createFileRoute("/_authenticated/study-rooms")({
   beforeLoad: ({ location }) => {
     const pathname = location.pathname.replace(/\/+$/, "") || "/";
-    if (pathname === "/study-rooms") {
+    // Router matching is case-insensitive, so /Study-Rooms lands here
+    // too; a case-sensitive compare skipped the redirect and rendered
+    // an empty outlet (CodeRabbit PR #127). Child codes keep their case:
+    // only the bare base path matches, whatever its casing.
+    if (pathname.toLowerCase() === "/study-rooms") {
       throw redirect({ to: "/chat", search: { room: undefined, rooms: true } });
     }
   },

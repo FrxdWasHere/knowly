@@ -146,6 +146,28 @@ describe("syncSocialAfterSession", () => {
       expect(calls.evaluate).toEqual([["race-1"]]);
     });
 
+    it("excludes legacy live-room days from race backfill, keeping mixed days", async () => {
+      const s = summary();
+      const roomOnly = summary({
+        id: "sum-room-old",
+        date: new Date(2026, 10, 30, 10).getTime(),
+        answered: 7,
+        isLiveRoom: true,
+      });
+      const roomMixed = summary({
+        id: "sum-room-mixed",
+        date: new Date(2026, 11, 1, 9).getTime(),
+        answered: 4,
+        isLiveRoom: true,
+      });
+      await syncSocialAfterSession({
+        summary: s,
+        history: [s, roomMixed, roomOnly],
+        studyDays: { "2026-11-30": 7, "2026-12-01": 14 },
+      });
+      expect(calls.backfill).toEqual([["race-1", { "2026-11-30": 0, "2026-12-01": 10 }]]);
+    });
+
     it("never syncs a live-room session (rooms award no XP)", async () => {
       const s = summary({ id: "sum-room", isLiveRoom: true });
       const result = await syncSocialAfterSession({ summary: s, history: [s] });

@@ -32,6 +32,18 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
   component: CourseQuizRoute,
 });
 
+/**
+ * Resolve a frozen shuffled ID order against the live pool, so
+ * same-ID content corrections replace the displayed/graded object
+ * without disturbing the order. IDs no longer in the pool drop out.
+ */
+export function orderQuestionsByIds(pool: readonly Question[], ids: readonly string[]): Question[] {
+  const byId = new Map(pool.map((question) => [question.id, question]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((question): question is Question => question !== undefined);
+}
+
 // Keyed by course + assessment: switching either on the same route
 // starts a fresh attempt instead of carrying index/answers/result over.
 function CourseQuizRoute() {
@@ -82,13 +94,17 @@ function CourseQuizPage() {
   }, [course, selected, unknownAssessment]);
   const poolSignature = pool.map((q) => q.id).join(",");
   // Question order shuffles per attempt (answers shuffled everywhere);
-  // frozen by pool signature + attempt so a store re-render mid-attempt
-  // cannot reshuffle under the cursor.
-  const questions = useMemo(
-    () => shuffleArray([...pool]),
+  // the shuffled ID order is frozen by pool signature + attempt so a
+  // store re-render mid-attempt cannot reshuffle under the cursor,
+  // while the question objects themselves stay live: a same-ID
+  // correction arriving via Reload must display and grade the
+  // corrected version, not the object captured at shuffle time.
+  const shuffledIds = useMemo(
+    () => shuffleArray(pool.map((q) => q.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [poolSignature, attempt],
   );
+  const questions = useMemo(() => orderQuestionsByIds(pool, shuffledIds), [pool, shuffledIds]);
 
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
@@ -102,6 +118,24 @@ function CourseQuizPage() {
   // Synchronous finish guard: timer expiry racing the last submit (or a
   // double-click) recorded the assessment, XP and stats twice.
   const finishGuardRef = useRef(false);
+  // Pool membership changed mid-attempt (another tab edited the
+  // course and Reload replaced library state without remounting):
+  // the signature change reshuffles the whole pool, so the retained
+  // index/value/answers would grade one question's answer against
+  // another. Invalidate the in-progress attempt instead. Adjusted
+  // during render (React's prop-change pattern) so no paint — and
+  // no submit — can observe the reshuffled pool with stale state.
+  // A finished attempt keeps its recorded result untouched.
+  const [seenPoolSignature, setSeenPoolSignature] = useState(poolSignature);
+  if (seenPoolSignature !== poolSignature) {
+    setSeenPoolSignature(poolSignature);
+    if (!result && (answers.length > 0 || index > 0 || value !== "")) {
+      setIndex(0);
+      setValue("");
+      setAnswers([]);
+      setStartedAt(Date.now());
+    }
+  }
   const timeLimitSeconds = selected?.timeLimitMinutes
     ? Math.max(1, Math.round(selected.timeLimitMinutes * 60))
     : null;
@@ -113,10 +147,13 @@ function CourseQuizPage() {
   // options render from this, and multiple-select gets the same order via
   // InteractiveQuestion. Grading is by option text (checkAnswer in
   // submit), so the display copy grades identically.
+  // `current` (not just its ID) is a dependency so a same-ID content
+  // correction refreshes the displayed options too; the object only
+  // changes identity when the pool itself is replaced.
   const displayQuestion = useMemo(
     () => (current ? shuffleInteractiveDisplay(current) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [current?.id, index, attempt],
+    [current, index, attempt],
   );
 
   useEffect(() => {

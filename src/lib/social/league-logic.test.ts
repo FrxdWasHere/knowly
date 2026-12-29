@@ -160,4 +160,15 @@ describe("per-week XP accumulator (Item 66)", () => {
     expect(resolveWeeklyXp({}, truncated, week)).toBe(20);
     expect(resolveWeeklyXp(undefined, truncated, week)).toBe(20);
   });
+  it("excludes legacy bonus/live-room XP from the saved accumulator too", () => {
+    const withLegacy = [
+      ...history,
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+      { date: new Date(2026, 11, 2, 12).getTime(), xpEarned: 30, isLiveRoom: true },
+    ];
+    // Accumulator was incremented for everything: 100 + 25 + 30.
+    expect(resolveWeeklyXp({ [week]: 155 }, withLegacy, week)).toBe(100);
+    // Ordinary XP truncated out of history stays counted.
+    expect(resolveWeeklyXp({ [week]: 200 }, withLegacy, week)).toBe(145);
+  });
 });

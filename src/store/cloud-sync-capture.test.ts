@@ -165,6 +165,33 @@ describe("clearAllRecoveryBackups (erase-everywhere)", () => {
     await clearAllRecoveryBackups();
     expect([...storageValues.keys()]).toEqual(["knowly.cloud-sync.local-snapshot.v1.user-1"]);
   });
+
+  it("rejects when IndexedDB cannot be inspected, instead of confirming erasure blind", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        get length() {
+          return values.size;
+        },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+      indexedDB: {
+        open: () => {
+          const request: Record<string, unknown> = { error: new Error("IDB unavailable") };
+          queueMicrotask(() => (request.onerror as () => void)?.());
+          return request;
+        },
+      },
+    });
+    try {
+      await expect(clearAllRecoveryBackups()).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("stripSnapshotDeviceSettings", () => {

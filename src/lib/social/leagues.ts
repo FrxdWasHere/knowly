@@ -16,7 +16,13 @@ import {
 } from "./social-client";
 import { getFriendIds } from "./friendships";
 import { getProfilesByIds } from "./profiles";
-import { rankLeague, resolveWeeklyXp, weekStartKey, type SessionLike } from "./league-logic";
+import {
+  excludedWeeklyXp,
+  rankLeague,
+  resolveWeeklyXp,
+  weekStartKey,
+  type SessionLike,
+} from "./league-logic";
 import type { LeagueEntry, LeagueStanding } from "./types";
 import { demoGetLeagueStandings, demoGetMyWeeklyEntry, isDemoSocialActive } from "./demo-social";
 import { getPrivacyPreferences } from "./privacy-preferences";
@@ -24,6 +30,35 @@ import { getPrivacyPreferences } from "./privacy-preferences";
 /** This week's Monday key (local calendar). Defaults to the current week. */
 export function currentWeekStart(now: Date = new Date()): string {
   return weekStartKey(now);
+}
+
+/**
+ * The total `syncWeeklyXp` may publish, given the stored row, the
+ * locally resolved total and the excluded (duel-bonus / live-room)
+ * XP visible in local history.
+ *
+ * Max-wins is the rule: a lower local total never overwrites a
+ * higher stored one, so a stale device cannot drag standings
+ * backwards. The one exception is a one-time reconciliation: when
+ * the stored total exceeds the corrected local total by no more
+ * than the excluded XP still visible in history, the excess is
+ * fully explained by legacy bonus/live-room XP that was published
+ * before it was excluded from league XP, so the corrected total is
+ * published instead. After that write the stored and local totals
+ * agree, so the lowering cannot repeat on later syncs. A gap
+ * larger than the excluded XP means ordinary XP from another
+ * device (or truncated history) is in the stored total, and
+ * max-wins keeps it untouched.
+ */
+export function weeklyXpToPublish(
+  existingXp: number | null | undefined,
+  resolvedXp: number,
+  excludedXp: number,
+): number {
+  const existing = existingXp ?? 0;
+  if (resolvedXp >= existing) return resolvedXp;
+  if (excludedXp > 0 && existing - resolvedXp <= excludedXp) return resolvedXp;
+  return existing;
 }
 
 /**
@@ -40,7 +75,11 @@ export function currentWeekStart(now: Date = new Date()): string {
  * device synced last, so studying on my phone then opening the league on
  * my laptop overwrote the real total with the laptop's smaller one. The
  * stored row is read first and the upsert never lowers it — a lower
- * client-computed total is discarded. (The cleaner long-term fix is a
+ * client-computed total is discarded. The sole exception is the
+ * one-time reconciliation in `weeklyXpToPublish`: a stored total
+ * inflated by legacy duel-bonus / live-room XP is lowered to the
+ * corrected total when the excess is fully explained by excluded XP
+ * still visible in history. (The cleaner long-term fix is a
  * server-side increment RPC; until that exists, max-wins keeps standings
  * from going backwards.)
  */
@@ -76,7 +115,7 @@ export async function syncWeeklyXp(
   const xp = resolveWeeklyXp(accumulator, history, weekStart);
   const existing = await getMyWeeklyEntry(weekStart);
   if (!existing.ok) return existing;
-  const best = Math.max(existing.data?.xp ?? 0, xp);
+  const best = weeklyXpToPublish(existing.data?.xp, xp, excludedWeeklyXp(history, weekStart));
   const result = await client
     .from("league_entries")
     .upsert(

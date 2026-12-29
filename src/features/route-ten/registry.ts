@@ -383,7 +383,7 @@ function shortcutsFor(id: string, auth: boolean): RouteShortcut[] {
   if (id === "/cram") {
     list.push(
       { keys: "1 / 2", label: "Mark wrong / right" },
-      { keys: "J / K", label: "Next / previous card" },
+      { keys: "J / K", label: "Mark wrong / right" },
     );
   }
   return list;

@@ -57,7 +57,6 @@ import { cn } from "@/lib/utils";
 import { isFullBleedRoute } from "@/lib/full-bleed";
 import { isPopupWindow } from "@/lib/popout";
 import { Button } from "@/components/ui/button";
-import { SkipLink } from "@/components/skip-link";
 import { useRouteChangeFocus } from "@/hooks/use-route-change-focus";
 import { NotificationBadge } from "@/components/social/notification-badge";
 import {
@@ -583,13 +582,12 @@ export function AppShell({
   // return cannot break hook order.
   const popup = isPopupWindow();
   if (popup) {
+    // The root route owns the single skip link; this branch only
+    // provides its focusable main-content target.
     return (
-      <>
-        <SkipLink />
-        <main id="main-content" tabIndex={-1}>
-          {children}
-        </main>
-      </>
+      <main id="main-content" tabIndex={-1}>
+        {children}
+      </main>
     );
   }
   const mobilePillClass =
@@ -635,9 +633,9 @@ export function AppShell({
 
   return (
     <div className="workspace relative flex min-h-dvh w-full">
-      {/* Keyboard/screen-reader skip link: first tab stop, visible
-          only on focus (shared component, also for public routes). */}
-      <SkipLink />
+      {/* No skip link here: the root route renders the single one
+          before its outlet; this shell only provides the focusable
+          main-content target below. */}
       {!sharedView && wallpaper && !state.settings.potatoMode && (
         <>
           <div

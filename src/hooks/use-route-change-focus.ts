@@ -8,14 +8,32 @@ import * as React from "react";
  * main landmark — unless the user is mid-typing in a field or a
  * dialog is open, where stealing focus would lose their place.
  * preventScroll leaves scroll position to the router's restoration.
+ *
+ * The last pathname lives at module scope, not in a ref: each
+ * authenticated route mounts its own AppPage/AppShell, so a
+ * component-local "first render" flag reset on every sibling-route
+ * navigation and focus was never moved. Module state survives those
+ * remounts (and only resets on a full page load, which is exactly
+ * the initial-load case that must not steal focus).
  */
+let lastPathname: string | null = null;
+
+export function routeChangeFocusDecision(
+  previous: string | null,
+  pathname: string,
+): "initial" | "same" | "focus" {
+  if (previous === null) return "initial";
+  return previous === pathname ? "same" : "focus";
+}
+
 export function useRouteChangeFocus(pathname: string) {
-  const firstRender = React.useRef(true);
   React.useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
+    const decision = routeChangeFocusDecision(lastPathname, pathname);
+    // Consume the navigation even when a guard below blocks the
+    // focus move, so a later remount of this same page does not
+    // retroactively steal focus.
+    lastPathname = pathname;
+    if (decision !== "focus") return;
     const active = document.activeElement as HTMLElement | null;
     const typing =
       active &&

@@ -503,6 +503,7 @@ function GeneratePage() {
                     id="question-count"
                     type="number"
                     min={1}
+                    max={2000}
                     step={1}
                     value={countInput}
                     onChange={(e) => setCountInput(e.target.value)}
@@ -512,7 +513,7 @@ function GeneratePage() {
                   <p className="text-xs text-muted-foreground">
                     {mode === "new"
                       ? `This brief asks for exactly ${count} cards. The material suggests about ${suggestedCards}.`
-                      : "Enter any positive whole number. No upper limit."}
+                      : "Enter any positive whole number, up to 2,000 questions."}
                   </p>
                 </>
               )}

@@ -233,17 +233,20 @@ export const STEP_TIPS = [
 function Chip({
   active,
   onClick,
+  disabled = false,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-xs transition-paper duration-(--motion-standard) hover:border-primary/60",
+        "press rounded-full border border-border px-3 py-1.5 text-xs transition-paper duration-(--motion-standard) hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-50",
         active && "border-primary bg-primary/15 text-primary",
       )}
     >
@@ -1758,6 +1761,11 @@ function Onboarding() {
                             {STUDY_TIMES.map((t) => (
                               <Chip
                                 key={t}
+                                // Resuming at this step before hydration
+                                // completes: a selection now would be
+                                // discarded when hydration replaces the
+                                // settings object with the saved state.
+                                disabled={!hydrated}
                                 active={settings.preferredStudyTime === t}
                                 onClick={() =>
                                   updateSettings({

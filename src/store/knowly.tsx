@@ -1869,14 +1869,88 @@ export async function discardCorruptState(): Promise<void> {
  */
 export async function clearCorruptStateVerified(): Promise<void> {
   if (typeof window === "undefined") return;
-  await storage.removeItem(STORAGE_CORRUPT_KEY);
-  await storage.removeItem(STORAGE_CORRUPT_META_KEY);
-  const [blob, meta] = await Promise.all([
-    storage.getItem(STORAGE_CORRUPT_KEY),
-    storage.getItem(STORAGE_CORRUPT_META_KEY),
-  ]);
-  if (blob !== null || meta !== null) {
+  const keys = [STORAGE_CORRUPT_KEY, STORAGE_CORRUPT_META_KEY];
+  // Headless environments with neither physical store reachable
+  // through `window` keep the storage-layer path; a real browser
+  // always exposes at least localStorage, so this cannot mask an
+  // IndexedDB outage there.
+  let local: Storage | null = null;
+  try {
+    local = window.localStorage ?? null;
+  } catch {
+    local = null;
+  }
+  if (typeof window.indexedDB === "undefined" && !local) {
+    for (const key of keys) await storage.removeItem(key);
+    const [blob, meta] = await Promise.all(keys.map((key) => storage.getItem(key)));
+    if (blob !== null || meta !== null) {
+      throw new Error("The preserved copy of your library could not be erased from this device.");
+    }
+    return;
+  }
+  const fail = () => {
     throw new Error("The preserved copy of your library could not be erased from this device.");
+  };
+  // Strict physical deletion, not the tombstone-aware storage layer:
+  // when IndexedDB is unavailable, removeItem records a tombstone and
+  // getItem then reads null, so both checks passed while the
+  // quarantined library remained stored. Delete and verify against
+  // the shared store (`knowly-db`/`data`, see lib/storage) directly,
+  // rejecting when it cannot be inspected or written.
+  if (typeof window.indexedDB !== "undefined") {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = window.indexedDB.open("knowly-db", 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains("data")) {
+          request.result.createObjectStore("data");
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("IndexedDB unavailable"));
+      request.onblocked = () => reject(new Error("IndexedDB blocked"));
+    }).catch(() => fail());
+    try {
+      for (const key of keys) {
+        await new Promise<void>((resolve, reject) => {
+          const request = db.transaction("data", "readwrite").objectStore("data").delete(key);
+          request.onsuccess = () => resolve();
+          request.onerror = () => reject(request.error ?? new Error("Delete failed"));
+        }).catch(() => fail());
+        const remaining = await new Promise<unknown>((resolve, reject) => {
+          const request = db.transaction("data", "readonly").objectStore("data").get(key);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error ?? new Error("Verify failed"));
+        }).catch(() => fail());
+        if (remaining !== undefined && remaining !== null) fail();
+      }
+    } finally {
+      db.close();
+    }
+  }
+  // The localStorage fallback copies must go too, verified rather
+  // than assumed; the coherence indexes are cleaned so a stale
+  // tombstone/fallback entry cannot resurrect or shadow anything.
+  try {
+    for (const key of keys) window.localStorage.removeItem(key);
+    for (const indexKey of ["knowly.storage.deleted-keys.v1", "knowly.storage.fallback-keys.v1"]) {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(indexKey) ?? "[]");
+      if (Array.isArray(parsed)) {
+        const kept = parsed.filter((entry) => !keys.includes(entry as string));
+        if (kept.length === 0) window.localStorage.removeItem(indexKey);
+        else window.localStorage.setItem(indexKey, JSON.stringify(kept));
+      }
+    }
+  } catch {
+    fail();
+  }
+  for (const key of keys) {
+    let remaining: string | null = null;
+    try {
+      remaining = window.localStorage.getItem(key);
+    } catch {
+      fail();
+    }
+    if (remaining !== null) fail();
   }
 }
 
@@ -3727,20 +3801,27 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
       const syncWeekStart = weekStartKey(new Date(now));
       const syncHistory = [summary, ...stateRef.current.history].slice(0, HISTORY_LIMIT);
       const syncPrevAccumulator = stateRef.current.leagueXpByWeek ?? {};
+      // Legacy duel-bonus / live-room summaries never enter the league
+      // accumulator or studyDays (local-only / no-XP rules); seeding a
+      // new week from history already excludes them.
+      const excludedFromSocial = input.isDuelWinBonus === true || input.isLiveRoom === true;
       const nextAccumulatorForSync =
         typeof syncPrevAccumulator[syncWeekStart] === "number"
-          ? addLeagueWeekXp(syncPrevAccumulator, syncWeekStart, summary.xpEarned)
+          ? excludedFromSocial
+            ? syncPrevAccumulator
+            : addLeagueWeekXp(syncPrevAccumulator, syncWeekStart, summary.xpEarned)
           : {
               ...syncPrevAccumulator,
               [syncWeekStart]: backfillLeagueXpWeek(syncHistory, syncWeekStart),
             };
       const syncToday = dayKey();
-      const nextStudyDaysForSync = studied
-        ? {
-            ...stateRef.current.progress.studyDays,
-            [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
-          }
-        : stateRef.current.progress.studyDays;
+      const nextStudyDaysForSync =
+        studied && input.isLiveRoom !== true
+          ? {
+              ...stateRef.current.progress.studyDays,
+              [syncToday]: (stateRef.current.progress.studyDays[syncToday] ?? 0) + input.answered,
+            }
+          : stateRef.current.progress.studyDays;
       // Item 79: streak / level before and after, for the feed's
       // milestone and level-up events. The streak formula mirrors the
       // updater below exactly (same day -> same streak; yesterday ->
@@ -3788,12 +3869,13 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
           streak,
           longestStreak: Math.max(p.longestStreak, streak),
           lastStudyDay: studied ? today : p.lastStudyDay,
-          studyDays: studied
-            ? {
-                ...p.studyDays,
-                [today]: (p.studyDays[today] ?? 0) + input.answered,
-              }
-            : p.studyDays,
+          studyDays:
+            studied && input.isLiveRoom !== true
+              ? {
+                  ...p.studyDays,
+                  [today]: (p.studyDays[today] ?? 0) + input.answered,
+                }
+              : p.studyDays,
           nightOwl: p.nightOwl || (studied && hour < 4),
           earlyBird: p.earlyBird || (studied && hour >= 4 && hour < 7),
           quizzesCompleted: p.quizzesCompleted + (input.mode === "quiz" && studied ? 1 : 0),
@@ -3831,7 +3913,9 @@ export function KnowlyProvider({ children }: { children: ReactNode }) {
         const prevAccumulator = s.leagueXpByWeek ?? {};
         const leagueXpByWeek =
           typeof prevAccumulator[weekStart] === "number"
-            ? addLeagueWeekXp(prevAccumulator, weekStart, summary.xpEarned)
+            ? excludedFromSocial
+              ? prevAccumulator
+              : addLeagueWeekXp(prevAccumulator, weekStart, summary.xpEarned)
             : {
                 ...prevAccumulator,
                 [weekStart]: backfillLeagueXpWeek(newHistory, weekStart),

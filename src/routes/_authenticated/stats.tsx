@@ -205,9 +205,18 @@ function StatsPage() {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
+                    {/* Session score, not answered-only accuracy: the
+                        recorded percentage counts skips in the denominator
+                        (blanks), so 1 correct + 9 skips is 10%, not 100%
+                        (CodeRabbit PR #127). safeCount guards legacy rows
+                        missing `skipped`; no questions at all stays "—". */}
                     <p className="font-display text-sm font-bold">
-                      {accuracyPercent(h.correct, h.answered) ?? "—"}
-                      {accuracyPercent(h.correct, h.answered) === null ? "" : "%"}
+                      {accuracyPercent(h.correct, safeCount(h.answered) + safeCount(h.skipped)) ??
+                        "—"}
+                      {accuracyPercent(h.correct, safeCount(h.answered) + safeCount(h.skipped)) ===
+                      null
+                        ? ""
+                        : "%"}
                     </p>
                     <p className="text-muted-foreground capitalize">{h.mode}</p>
                   </div>

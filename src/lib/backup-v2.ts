@@ -347,7 +347,24 @@ export async function applyBackupBundle(
   // Strip again at the apply boundary (a bundle object can reach here
   // without going through parse): restoring must never re-apply the
   // exporting device's Potato Mode on this device.
-  const state = stripBackupDeviceSettings(bundle.state);
+  const stripped = stripBackupDeviceSettings(bundle.state);
+  // The bundle's top-level images are the authoritative copies; merge
+  // them back into live settings (strip nulled the inline fields), or
+  // the avatar/wallpaper vanish until reload — their display hooks
+  // read settings, not the image stores. Old bundles with empty
+  // top-level fields keep any inline image they carried. Potato Mode
+  // stays stripped: it is this device's choice, never the bundle's.
+  const inline = (bundle.state.settings ?? {}) as unknown as Record<string, unknown>;
+  const state: AppState = {
+    ...stripped,
+    settings: {
+      ...stripped.settings,
+      avatarImage:
+        bundle.avatar ?? (typeof inline.avatarImage === "string" ? inline.avatarImage : null),
+      wallpaper:
+        bundle.wallpaper ?? (typeof inline.wallpaper === "string" ? inline.wallpaper : null),
+    } as AppState["settings"],
+  };
   const localContent: CloudLocalContent = {
     ...bundle.localContent,
     restorePoints: bundle.localContent.restorePoints.map(stripRestorePointDeviceSettings),

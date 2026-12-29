@@ -57,6 +57,16 @@ export function clampForgeNumber(
   return Math.min(max, Math.max(min, Math.floor(value)));
 }
 
+/**
+ * Estimated minutes from the raw field: empty means the 15-minute
+ * default (Number("") is 0, which used to clamp to 1). An explicit
+ * value — including 1 — is kept, clamped to 1–600. Shared by Module
+ * Forge and the Module Prompter so both treat a cleared field alike.
+ */
+export function parseEstimatedMinutes(raw: string): number {
+  return raw.trim() === "" ? 15 : clampForgeNumber(Number(raw), 1, 600, 15);
+}
+
 export interface ForgeBaseState {
   /** working title for the thing being made */
   title: string;

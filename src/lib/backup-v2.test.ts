@@ -170,6 +170,32 @@ describe("applyBackupBundle", () => {
     expect(saveWallpaper).toHaveBeenCalledWith(null);
   });
 
+  it("restores bundle images into live settings, without potatoMode", async () => {
+    const bundleParts = parts();
+    bundleParts.wallpaper = "data:image/png;base64,WALL";
+    bundleParts.state = {
+      ...bundleParts.state,
+      settings: { ...bundleParts.state.settings, potatoMode: true },
+    } as never;
+    const bundle = buildBackupBundle(bundleParts);
+    let imported = "";
+    const ok = await applyBackupBundle(bundle, {
+      importState: (json) => {
+        imported = json;
+        return true;
+      },
+      replaceLocalContent: async () => {},
+      replaceNotes: async () => {},
+      saveAvatar: async () => {},
+      saveWallpaper: async () => {},
+    });
+    expect(ok).toBe(true);
+    const settings = (JSON.parse(imported) as { settings: Record<string, unknown> }).settings;
+    expect(settings.avatarImage).toBe("data:image/png;base64,AAA");
+    expect(settings.wallpaper).toBe("data:image/png;base64,WALL");
+    expect(settings).not.toHaveProperty("potatoMode");
+  });
+
   it("writes nothing when the state itself will not import", async () => {
     const bundle = buildBackupBundle(parts());
     const replaceNotes = vi.fn(async () => {});

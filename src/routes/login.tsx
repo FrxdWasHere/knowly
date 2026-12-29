@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import {
+  cacheDemoAssetsForOffline,
   exitDemoSession,
   getDemoSessionProfile,
   isDemoSessionStored,
@@ -291,6 +292,11 @@ function LoginPage() {
     // profile, so Alex's friends and conversations never appeared.)
     let sample: unknown;
     let social: { me?: { id?: unknown } };
+    // Clones kept for the offline cache write after a successful
+    // entry (see cacheDemoAssetsForOffline): entry may precede
+    // service-worker control, so the SW fetch handler cannot be
+    // relied on to have runtime-cached these responses.
+    let demoCacheCopies: Response[] = [];
     try {
       const [profileRes, socialRes] = await Promise.all([
         fetch("/sample-profile.json"),
@@ -301,6 +307,7 @@ function LoginPage() {
         setError("Couldn't load demo profile data. Try rebuilding the project.");
         return;
       }
+      demoCacheCopies = [profileRes.clone(), socialRes.clone()];
       [sample, social] = await Promise.all([profileRes.json(), socialRes.json()]);
     } catch {
       if (ownsDemo()) {
@@ -386,6 +393,13 @@ function LoginPage() {
       }
       return;
     }
+    // Entry succeeded: explicitly cache both demo JSON responses for
+    // offline re-entry. Page-side Cache Storage, so this also works
+    // when entry preceded service-worker control; best-effort and
+    // network-free, so it cannot fail the entry or break the demo
+    // network gate.
+    await cacheDemoAssetsForOffline(demoCacheCopies);
+    if (!ownsDemo()) return;
     toast.success("Demo account ready. Alex Rivera's sample workspace is loaded.");
     void navigate({ to: "/dashboard", replace: true });
   };

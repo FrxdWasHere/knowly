@@ -42,6 +42,13 @@ function toDuelResult(
   return { score, total, time_ms: timeMs, hints_used: hintsUsed };
 }
 
+/**
+ * Hard cap on duel length (CodeRabbit PR #127 #25): the challenge
+ * picker caps at this, and `createDuel` enforces it in the data layer
+ * so no caller can publish a snapshot / row for a longer duel.
+ */
+export const MAX_DUEL_QUESTIONS = 200;
+
 /** Challenge a friend to a deck. Seed both sides use for the same questions. */
 export async function createDuel(input: {
   challenged_id: string;
@@ -55,8 +62,11 @@ export async function createDuel(input: {
   if (input.challenged_id === auth.userId) {
     return socialError("unknown", "You cannot duel yourself.");
   }
-  if (input.question_count <= 0) {
+  if (!Number.isInteger(input.question_count) || input.question_count <= 0) {
     return socialError("unknown", "A duel needs at least one question.");
+  }
+  if (input.question_count > MAX_DUEL_QUESTIONS) {
+    return socialError("unknown", `A duel can have at most ${MAX_DUEL_QUESTIONS} questions.`);
   }
   // Item 78: the "challenge a friend" picker is not the enforcement —
   // the data layer checks friendship itself, mirroring the RPC-level
