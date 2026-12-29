@@ -45,12 +45,17 @@ export function isInWeek(date: Date, weekStart: string): boolean {
 export interface SessionLike {
   date: number;
   xpEarned: number;
+  /** Legacy duel-bonus summary: local-only XP, never league XP. */
+  isDuelWinBonus?: boolean;
+  /** Legacy live-room summary: rooms award no XP, never league XP. */
+  isLiveRoom?: boolean;
 }
 
 /** Total XP earned from sessions inside one week. */
 export function aggregateWeeklyXp(history: SessionLike[], weekStart: string): number {
   let total = 0;
   for (const session of history) {
+    if (session.isDuelWinBonus === true || session.isLiveRoom === true) continue;
     if (typeof session.xpEarned !== "number" || session.xpEarned <= 0) continue;
     if (isInWeek(new Date(session.date), weekStart)) total += session.xpEarned;
   }

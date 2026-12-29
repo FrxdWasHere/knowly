@@ -139,6 +139,14 @@ describe("per-week XP accumulator (Item 66)", () => {
     expect(addLeagueWeekXp({ [week]: 100 }, week, 0)).toEqual({ [week]: 100 });
     expect(addLeagueWeekXp({ [week]: 100 }, week, -5)).toEqual({ [week]: 100 });
   });
+  it("excludes legacy duel-bonus and live-room XP from league totals", () => {
+    const withSocial = [
+      ...history,
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+      { date: new Date(2026, 11, 2, 12).getTime(), xpEarned: 70, isLiveRoom: true },
+    ];
+    expect(backfillLeagueXpWeek(withSocial, week)).toBe(100);
+  });
   it("seeds a new week from the history still held", () => {
     expect(backfillLeagueXpWeek(history, week)).toBe(100);
     expect(backfillLeagueXpWeek([], week)).toBe(0);

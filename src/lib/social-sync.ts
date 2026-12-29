@@ -11,8 +11,14 @@
  *      stale total).
  *   2. Activity feed — one `logActivityEvent` per session: `quiz_completed`
  *      for quiz mode, `deck_finished` for study mode. Skipped-only sessions
- *      (answered === 0) log nothing. Live-room sessions log nothing here
- *      (Item 65: the room logs its own `live_room` event).
+ *      (answered === 0) log nothing.
+ *
+ * Standing XP rules (override Items 14/65): the duel +25 win bonus is
+ * LOCAL-ONLY — granted via the store's `xpOnly` path, so it creates no
+ * history entry and never reaches league/feed/race sync — and live rooms
+ * award NO XP at all (no session is recorded for a room). Any legacy
+ * summary still carrying `isDuelWinBonus`/`isLiveRoom` is skipped here
+ * entirely so it cannot sync league XP after the fact.
  *   3. Streak races — backfill every race day present in local
  *      `studyDays` (Item 68: offline-studied days count), then
  *      `markRaceDayStudied` for today, then `evaluateRace` so a race
@@ -94,12 +100,13 @@ export async function syncSocialAfterSession(input: {
   levelAfter?: number;
 }): Promise<SocialSyncStatus> {
   const { summary } = input;
-  // A duel win bonus session answers nothing but still carries XP that
-  // belongs in the league (Item 14). Everything else with nothing
-  // answered is skipped, as before — including the 0-answer lesson and
-  // module sessions (Item 15), which must not start counting here.
-  const isBonus = summary.isDuelWinBonus === true;
-  if (summary.answered <= 0 && !isBonus) return { status: "skipped", reason: "nothing-answered" };
+  // Standing rules: duel bonus is local-only, live rooms award no XP.
+  // Neither may sync league/feed/race state, even for legacy summaries
+  // recorded before those rules were enforced.
+  if (summary.isDuelWinBonus === true || summary.isLiveRoom === true) {
+    return { status: "skipped", reason: "nothing-answered" };
+  }
+  if (summary.answered <= 0) return { status: "skipped", reason: "nothing-answered" };
   if (!isSocialConfigured()) return { status: "skipped", reason: "unconfigured" };
   if (syncedSummaryIds.has(summary.id)) {
     return { status: "skipped", reason: "already-synced" };
@@ -110,25 +117,18 @@ export async function syncSocialAfterSession(input: {
   } catch {
     // League sync must never break the session flow.
   }
-  // The feed and streak races describe actual study. A bonus session has
-  // no answers to report, so it syncs league XP only.
   if (summary.answered > 0) {
-    // Item 65: a live-room session logs its own `live_room` feed event
-    // in the room — a generic quiz-completed entry here would double
-    // the feed. League XP and race days still apply: it is real study.
-    if (!summary.isLiveRoom) {
-      try {
-        await logActivityEvent({
-          action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
-          deck_title: summary.deckTitles[0] ?? null,
-          score: summary.correct,
-          percentage: summary.percentage,
-          xp_earned: summary.xpEarned,
-          result_ref: input.resultId ?? null,
-        });
-      } catch {
-        // Feed logging must never break the session flow.
-      }
+    try {
+      await logActivityEvent({
+        action_type: summary.mode === "quiz" ? "quiz_completed" : "deck_finished",
+        deck_title: summary.deckTitles[0] ?? null,
+        score: summary.correct,
+        percentage: summary.percentage,
+        xp_earned: summary.xpEarned,
+        result_ref: input.resultId ?? null,
+      });
+    } catch {
+      // Feed logging must never break the session flow.
     }
     try {
       const races = await listMyStreakRaces("active");
@@ -151,9 +151,7 @@ export async function syncSocialAfterSession(input: {
       // Race marking must never break the session flow.
     }
   }
-  // Item 79: streak milestones and level-ups. These run for every synced
-  // session — including a 0-answer duel bonus, which still advances the
-  // streak and can push XP over a level line — and are deduped by the
+  // Item 79: streak milestones and level-ups, deduped by the
   // per-summary guard above.
   if (input.streakBefore !== undefined && input.streakAfter !== undefined) {
     const milestone = streakMilestoneCrossed(input.streakBefore, input.streakAfter);
@@ -186,15 +184,15 @@ const DUEL_BONUS_KEY = (duelId: string) => `knowly-duel-bonus:${duelId}`;
  * completed duel. Guarded by a localStorage flag per duel so a revisit —
  * or the second submitter's client — never pays it twice on one device.
  *
- * Item 14: the bonus is recorded as a real session (mode "quiz", the
- * duel's deck title, 0 answered, +25 XP) via `recordSession`, so it
- * lands in history and Gradebook and flows through
- * `syncSocialAfterSession` to the weekly league. The localStorage flag
- * stays only as the dedupe guard, not as the award mechanism. One
- * caveat remains: the flag is per-device, so a winner who opens the
- * duel on phone and desktop can still collect it twice — a server-side
- * award is the cleaner long-term fix. Returns true when the bonus was
- * awarded by this call.
+ * Standing rule: +25 XP is LOCAL-ONLY. It is granted through the
+ * store's `xpOnly` path (local xp/lifetimeXp only — no history entry,
+ * no totals/streak, no social sync, so it never reaches the weekly
+ * league or feed). This deliberately reverses Item 14, which recorded
+ * it as a real session landing in history + league. The localStorage
+ * flag is the dedupe guard; it is per-device, so a winner who opens
+ * the duel on phone and desktop can still collect it twice locally —
+ * a server-side award marker is the cleaner long-term fix. Returns
+ * true when the bonus was awarded by this call.
  *
  * NOTE: there is no server-side award path in the W1 backend (the lib only
  * defines the constant), so the first submitter's win is only paid when
@@ -203,7 +201,7 @@ const DUEL_BONUS_KEY = (duelId: string) => `knowly-duel-bonus:${duelId}`;
 export function maybeAwardDuelWinBonus(input: {
   duel: Duel;
   myId: string;
-  /** The store's recordSession — the bonus is a session, not a silent XP bump. */
+  /** The store's recordSession, called with `xpOnly` (local-only award). */
   recordSession: (input: RecordSessionInput) => void;
 }): boolean {
   const { duel, myId, recordSession } = input;
@@ -231,6 +229,7 @@ export function maybeAwardDuelWinBonus(input: {
     bestCombo: 0,
     masteredIds: {},
     conceptStats: {},
+    xpOnly: true,
     isDuelWinBonus: true,
   });
   return true;

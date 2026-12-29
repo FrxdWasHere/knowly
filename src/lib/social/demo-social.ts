@@ -180,12 +180,41 @@ export function getDemoMyId(): string | null {
 }
 
 /**
+ * Sync check for a stored Supabase session (the `sb-*-auth-token`
+ * localStorage key), without touching the network. An expired stored
+ * session counts as present: only Supabase can say whether it still
+ * refreshes, and that check is exactly the network call the demo
+ * gate exists to avoid — so its presence hands control back to the
+ * real auth path.
+ */
+export function hasStoredAuthSession(): boolean {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return false;
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith("sb-") && key.endsWith("-auth-token")) {
+        if (window.localStorage.getItem(key)) return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * True only when a demo dataset is stored AND nobody is signed in.
  * This is the guard every social function uses: a signed-in user always
  * gets the real Supabase path, even if a stale demo blob is present.
+ *
+ * With no stored session the answer is synchronous and network-free
+ * (the demo must not connect to the internet — an async getSession()
+ * here could trigger a token refresh). Only when a stored session
+ * exists do we ask Supabase whether it is still live.
  */
 export async function isDemoSocialActive(): Promise<boolean> {
   if (!hasDemoSocial()) return false;
+  if (!hasStoredAuthSession()) return true;
   return (await getCurrentUserId()) === null;
 }
 
