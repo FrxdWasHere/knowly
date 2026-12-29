@@ -27,6 +27,8 @@ import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 import { Theme as AstryxTheme } from "@astryxdesign/core/theme";
 import { themes as astryxThemes, defaultThemeSlug as astryxDefaultTheme } from "@/astryx-themes";
 import { isChunkLoadError, readErrorHomeSignals, resolveErrorHomeHref } from "@/lib/error-home";
+import { RouteTenBar } from "@/features/route-ten/RouteTenBar";
+import { SkipLink } from "@/components/skip-link";
 
 function NotFoundComponent() {
   return (
@@ -301,6 +303,10 @@ function RootComponent() {
           <AuthProvider>
             <KnowlyProvider>
               <CloudSyncProvider>
+                {/* Route 10x10 bar for public routes; app routes mount
+                    their own inside the authenticated layout. */}
+                <SkipLink />
+                <RouteTenBar scope="public" />
                 {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
                 <Outlet />
                 <Toaster position="top-right" />
