@@ -39,16 +39,19 @@ export function currentWeekStart(now: Date = new Date()): string {
  *
  * Max-wins is the rule: a lower local total never overwrites a
  * higher stored one, so a stale device cannot drag standings
- * backwards. The one exception is a one-time reconciliation: when
- * the stored total exceeds the corrected local total by no more
- * than the excluded XP still visible in history, the excess is
- * fully explained by legacy bonus/live-room XP that was published
- * before it was excluded from league XP, so the corrected total is
- * published instead. After that write the stored and local totals
- * agree, so the lowering cannot repeat on later syncs. A gap
- * larger than the excluded XP means ordinary XP from another
- * device (or truncated history) is in the stored total, and
- * max-wins keeps it untouched.
+ * backwards. The one exception is a one-time reconciliation, and it
+ * needs evidence the stored total actually contains the excluded
+ * XP: the stored total must exceed the corrected local total by
+ * exactly the excluded XP still visible in history. That exact
+ * accounting is what a pre-exclusion publish of this same history
+ * leaves behind. A smaller gap is not evidence — local 100,
+ * excluded 25, stored 120 is just as consistent with 20 legitimate
+ * XP earned on another device (or truncated out of this history)
+ * and no excluded XP in the stored total at all — so max-wins
+ * preserves the stored total. A larger gap likewise means ordinary
+ * XP this device cannot see is in the stored total. After a
+ * reconciling write the stored and local totals agree, so the
+ * lowering cannot repeat on later syncs.
  */
 export function weeklyXpToPublish(
   existingXp: number | null | undefined,
@@ -57,7 +60,7 @@ export function weeklyXpToPublish(
 ): number {
   const existing = existingXp ?? 0;
   if (resolvedXp >= existing) return resolvedXp;
-  if (excludedXp > 0 && existing - resolvedXp <= excludedXp) return resolvedXp;
+  if (excludedXp > 0 && existing - resolvedXp === excludedXp) return resolvedXp;
   return existing;
 }
 
@@ -78,8 +81,9 @@ export function weeklyXpToPublish(
  * client-computed total is discarded. The sole exception is the
  * one-time reconciliation in `weeklyXpToPublish`: a stored total
  * inflated by legacy duel-bonus / live-room XP is lowered to the
- * corrected total when the excess is fully explained by excluded XP
- * still visible in history. (The cleaner long-term fix is a
+ * corrected total only when the excess is exactly the excluded XP
+ * still visible in history — evidence the stored total contains it,
+ * rather than legitimate XP from another device. (The cleaner long-term fix is a
  * server-side increment RPC; until that exists, max-wins keeps standings
  * from going backwards.)
  */

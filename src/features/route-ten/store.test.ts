@@ -86,6 +86,34 @@ describe("shared route-ten state owner", () => {
     unsub();
   });
 
+  it("keeps the storage listener while another subscriber remains", () => {
+    const seenA = vi.fn();
+    const seenB = vi.fn();
+    const unsubA = subscribeRouteTenState(seenA);
+    const unsubB = subscribeRouteTenState(seenB);
+    // One bar unmounting must not detach cross-tab sync for the other.
+    unsubA();
+    const event = new Event("storage") as StorageEvent;
+    Object.assign(event, {
+      key: ROUTE_TEN_STORAGE_KEY,
+      newValue: JSON.stringify({ ...emptyRouteTenState(), notes: { "/dashboard": "other tab" } }),
+    });
+    fakeWindow.dispatchEvent(event);
+    expect(seenA).not.toHaveBeenCalled();
+    expect(seenB).toHaveBeenCalledTimes(1);
+    expect(getSharedRouteTenState().notes["/dashboard"]).toBe("other tab");
+    // Last unsubscribe removes the listener.
+    unsubB();
+    const event2 = new Event("storage") as StorageEvent;
+    Object.assign(event2, {
+      key: ROUTE_TEN_STORAGE_KEY,
+      newValue: JSON.stringify({ ...emptyRouteTenState(), notes: { "/dashboard": "third tab" } }),
+    });
+    fakeWindow.dispatchEvent(event2);
+    expect(seenB).toHaveBeenCalledTimes(1);
+    expect(getSharedRouteTenState().notes["/dashboard"]).toBe("other tab");
+  });
+
   it("reports failed persistence instead of confirming a save", () => {
     storage.failSet = true;
     expect(saveRouteTenState(emptyRouteTenState())).toBe(false);

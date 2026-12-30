@@ -27,11 +27,16 @@ vi.mock("@/lib/notes/db", () => ({
   replaceAllNotes: vi.fn(),
   subscribeNotesChanges: vi.fn(() => () => {}),
 }));
-vi.mock("@/lib/cloud-local-content", () => ({
-  exportCloudLocalContent: vi.fn(),
-  replaceCloudLocalContent: vi.fn(),
-  subscribeCloudLocalContent: vi.fn(() => () => {}),
-}));
+vi.mock("@/lib/cloud-local-content", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/cloud-local-content")>();
+  return {
+    exportCloudLocalContent: vi.fn(),
+    replaceCloudLocalContent: vi.fn(),
+    // Real shared sanitizer: saveRecoveryBackup routes through it.
+    stripRestorePointDeviceSettings: actual.stripRestorePointDeviceSettings,
+    subscribeCloudLocalContent: vi.fn(() => () => {}),
+  };
+});
 vi.mock("@/lib/avatar-store", () => ({ saveAvatar: vi.fn() }));
 
 const store = new Map<string, string>();

@@ -413,6 +413,19 @@ export function RivalrySeasonBoard({
 }
 
 /**
+ * Clamp a typed question count to the picker's cap (the smaller of
+ * the deck size and MAX_DUEL_QUESTIONS). The `max` attribute alone
+ * does not stop typing past it: the input displayed e.g. 999 while
+ * submit() silently sent the capped count (CodeRabbit PR #127
+ * re-review). Values at or below the cap pass through untouched, so
+ * clearing the field mid-edit still works; the submitted `count`
+ * derivation keeps its own clamp as the backstop.
+ */
+export function clampDuelQuestionCount(value: number, maxQuestions: number): number {
+  return Math.min(value, Math.max(1, maxQuestions));
+}
+
+/**
  * Challenge form. Publishing the deck first is the normal path: the duel
  * stores a `share:<token>` snapshot so the opponent gets the exact same
  * questions. If publishing fails, it falls back to `local:<deckId>` and
@@ -548,8 +561,13 @@ export function CreateDuelForm({
           type="number"
           min={1}
           max={Math.max(1, maxQuestions)}
-          value={questionCount}
-          onChange={(e) => setQuestionCount(Number(e.target.value))}
+          // Displayed value is clamped too: switching to a smaller
+          // deck must not leave a stale count above the cap on
+          // screen while submit() sends the capped one.
+          value={clampDuelQuestionCount(questionCount, maxQuestions)}
+          onChange={(e) =>
+            setQuestionCount(clampDuelQuestionCount(Number(e.target.value), maxQuestions))
+          }
         />
         <p className="text-xs leading-5 text-muted-foreground">
           Both of you play the same {count} questions in the same order (choices still shuffle per

@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { smoothScrollBehavior } from "@/lib/reduced-motion";
+import { countPageSearchMatches } from "./page-search";
 import { matchRoute, relatedHref, ROUTE_TEN_BY_ID } from "./registry";
 import {
   addSavedLink,
@@ -348,8 +349,7 @@ export function RouteTenBar({ scope }: { scope: "public" | "app" }) {
       parts.push(textNode.textContent ?? "");
       textNode = walker.nextNode();
     }
-    const haystack = parts.join(" ").toLowerCase();
-    const count = haystack.split(query).length - 1;
+    const count = countPageSearchMatches(parts, query);
     setSearchResult(
       count === 0
         ? `No matches for “${searchQuery.trim()}” on this page.`

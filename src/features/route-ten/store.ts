@@ -271,10 +271,19 @@ function onStorageEvent(event: StorageEvent): void {
 export function subscribeRouteTenState(listener: () => void): () => void {
   ensureSharedState();
   sharedListeners.add(listener);
+  // addEventListener dedupes the same handler, so both mounted bars
+  // share one storage listener; it must survive until the last
+  // subscriber leaves, or one bar unmounting silently detaches
+  // cross-tab sync for the other.
   window.addEventListener("storage", onStorageEvent);
+  let subscribed = true;
   return () => {
+    if (!subscribed) return;
+    subscribed = false;
     sharedListeners.delete(listener);
-    window.removeEventListener("storage", onStorageEvent);
+    if (sharedListeners.size === 0) {
+      window.removeEventListener("storage", onStorageEvent);
+    }
   };
 }
 

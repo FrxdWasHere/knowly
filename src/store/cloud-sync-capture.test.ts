@@ -37,16 +37,23 @@ vi.mock("@/lib/notes/db", () => ({
   replaceAllNotes: vi.fn(),
   subscribeNotesChanges: vi.fn(() => () => {}),
 }));
-vi.mock("@/lib/cloud-local-content", () => ({
-  exportCloudLocalContent: vi.fn(async () => ({
-    restorePoints: [],
-    modulePrintPages: {},
-    skippedEntries: 0,
-  })),
-  isValidCloudLocalContent: vi.fn(() => true),
-  replaceCloudLocalContent: vi.fn(),
-  subscribeCloudLocalContent: vi.fn(() => () => {}),
-}));
+vi.mock("@/lib/cloud-local-content", async (importOriginal) => {
+  // The real shared sanitizer: stripSnapshotDeviceSettings and
+  // captureSnapshot must route restore points through it, malformed
+  // settings included, so the tests exercise the genuine guard.
+  const actual = await importOriginal<typeof import("@/lib/cloud-local-content")>();
+  return {
+    exportCloudLocalContent: vi.fn(async () => ({
+      restorePoints: [],
+      modulePrintPages: {},
+      skippedEntries: 0,
+    })),
+    isValidCloudLocalContent: vi.fn(() => true),
+    replaceCloudLocalContent: vi.fn(),
+    stripRestorePointDeviceSettings: actual.stripRestorePointDeviceSettings,
+    subscribeCloudLocalContent: vi.fn(() => () => {}),
+  };
+});
 vi.mock("@/lib/avatar-store", () => ({ saveAvatar: vi.fn() }));
 
 const storageValues = new Map<string, string>();
@@ -65,6 +72,7 @@ import {
   captureSnapshot,
   clearAllRecoveryBackups,
   createSyncMutex,
+  saveRecoveryBackup,
   stripSnapshotDeviceSettings,
   syncRetryDelayMs,
 } from "./cloud-sync";
@@ -204,5 +212,55 @@ describe("stripSnapshotDeviceSettings", () => {
       notes: { notebooks: [], pages: [] },
     } as unknown as CloudSnapshot;
     expect(JSON.stringify(stripSnapshotDeviceSettings(snapshot))).not.toContain("potatoMode");
+  });
+
+  it("survives malformed restore-point settings via the shared sanitizer", () => {
+    // The old inline `"potatoMode" in point.data.settings` threw a
+    // TypeError on non-object settings, taking the recovery backup /
+    // cloud-backup download down with it. The shared
+    // stripRestorePointDeviceSettings guards the shape instead.
+    const snapshot = {
+      decks: [],
+      settings: { potatoMode: true, displayName: "Fred" },
+      restorePoints: [
+        { id: "string-settings", data: { decks: [], settings: "damaged" } },
+        { id: "number-settings", data: { decks: [], settings: 42 } },
+        { id: "array-settings", data: { decks: [], settings: ["potatoMode"] } },
+        { id: "no-data", data: null },
+        null,
+        { id: "good", data: { decks: [], settings: { potatoMode: true, theme: "dark" } } },
+      ],
+      modulePrintPages: {},
+      notes: { notebooks: [], pages: [] },
+    } as unknown as CloudSnapshot;
+    const stripped = stripSnapshotDeviceSettings(snapshot);
+    const points = stripped.restorePoints as unknown as Array<{
+      id?: string;
+      data?: { settings?: unknown } | null;
+    } | null>;
+    // The valid point is sanitized, everything else preserved as-is.
+    expect(points[5]?.data?.settings).toEqual({ theme: "dark" });
+    expect(points[0]?.data?.settings).toBe("damaged");
+    expect(points[4]).toBeNull();
+    expect(JSON.stringify(stripped.settings)).not.toContain("potatoMode");
+  });
+
+  it("recovery backups use the same sanitizer and survive malformed points", async () => {
+    storageValues.clear();
+    const snapshot = {
+      decks: [],
+      settings: { potatoMode: true },
+      restorePoints: [
+        { id: "damaged", data: { decks: [], settings: "damaged" } },
+        { id: "good", data: { decks: [], settings: { potatoMode: false, theme: "light" } } },
+      ],
+      modulePrintPages: {},
+      notes: { notebooks: [], pages: [] },
+    } as unknown as CloudSnapshot;
+    await saveRecoveryBackup("user-1", snapshot);
+    const saved = [...storageValues.values()];
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).not.toContain("potatoMode");
+    expect(saved[0]).toContain("damaged");
   });
 });

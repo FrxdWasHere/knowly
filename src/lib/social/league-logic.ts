@@ -85,7 +85,9 @@ export function addLeagueWeekXp(
  * still held (Item 66 backfill). This is the best available total for
  * sessions recorded before the accumulator existed — sessions already
  * truncated out of history cannot be recovered, but nothing further
- * is lost once the entry exists.
+ * is lost once the entry exists. The seeded entry is `"filtered"`
+ * origin (see `LeagueXpWeekOrigin`): flagged XP is already excluded
+ * here and must never be subtracted from it again.
  */
 export function backfillLeagueXpWeek(history: SessionLike[], weekStart: string): number {
   return aggregateWeeklyXp(history, weekStart);
@@ -108,24 +110,123 @@ export function excludedWeeklyXp(history: SessionLike[], weekStart: string): num
 }
 
 /**
+ * Where a week's accumulator entry came from, for the excluded-XP
+ * correction below:
+ *
+ * - `"filtered"`: the entry never counted duel-bonus / live-room XP.
+ *   That is every entry seeded by `backfillLeagueXpWeek` (which
+ *   aggregates through the exclusion) and incremented only for
+ *   ordinary sessions, as the store does today.
+ * - `"legacy-unfiltered"`: the entry was built before the exclusion,
+ *   so it was seeded/incremented for flagged summaries too and still
+ *   contains their XP.
+ * - `"unknown"`: the entry and the history still held cannot tell the
+ *   two apart (see `classifyLeagueXpWeekOrigin`).
+ */
+export type LeagueXpWeekOrigin = "filtered" | "legacy-unfiltered" | "unknown";
+
+/**
+ * Classify a week's accumulator entry from the history still held.
+ *
+ * A legacy entry equals ordinary-total + excluded-total over every
+ * session that built it, and the visible history is a subset of those
+ * sessions, so a legacy entry is never below
+ * `aggregateWeeklyXp + excludedWeeklyXp` for the visible history.
+ * That gives exact accounting evidence in two directions:
+ *
+ * - entry below that sum cannot be legacy — it is `"filtered"`;
+ * - entry exactly equal to that sum, with excluded XP visible, is
+ *   `"legacy-unfiltered"`: nothing was truncated, so the entry
+ *   demonstrably contains the flagged XP.
+ *
+ * An entry above the sum has truncated sessions behind it: it could
+ * be a filtered entry whose truncated ordinary XP exceeds the
+ * visible excluded XP, or a legacy entry with truncated sessions of
+ * either kind. The numbers alone cannot distinguish those, so it is
+ * `"unknown"` and callers must not subtract from it — subtracting
+ * would silently drop legitimate XP from a backfill-seeded entry.
+ * A caller that recorded the origin when the week was seeded should
+ * pass it to `resolveWeeklyXp` / `migrateLegacyLeagueXpWeek`
+ * instead of relying on this classification.
+ */
+export function classifyLeagueXpWeekOrigin(
+  entry: number,
+  history: SessionLike[],
+  weekStart: string,
+): LeagueXpWeekOrigin {
+  const excluded = excludedWeeklyXp(history, weekStart);
+  if (excluded <= 0) return "filtered";
+  const visibleTotal = aggregateWeeklyXp(history, weekStart) + excluded;
+  if (entry < visibleTotal) return "filtered";
+  if (entry === visibleTotal) return "legacy-unfiltered";
+  return "unknown";
+}
+
+/**
  * Resolve a week's league XP: the accumulator wins when it has an
  * entry for the week (it counts every session, truncated or not);
  * otherwise fall back to aggregating the history we still hold.
+ *
+ * Flagged (duel-bonus / live-room) XP is subtracted only from an
+ * entry known to be legacy-unfiltered — either because the caller
+ * recorded that origin, or because the entry exactly accounts for
+ * the visible history including the flagged XP
+ * (`classifyLeagueXpWeekOrigin`). A backfill-seeded entry already
+ * excludes flagged XP, so subtracting again would drop legitimate
+ * XP once history truncates; an entry of unknown origin is likewise
+ * preserved whole. The history aggregate remains the floor either
+ * way, so a stale entry never resolves below the sessions still
+ * visible.
  */
 export function resolveWeeklyXp(
   accumulator: Record<string, number> | null | undefined,
   history: SessionLike[],
   weekStart: string,
+  origin?: LeagueXpWeekOrigin,
 ): number {
   const entry = accumulator?.[weekStart];
   if (typeof entry !== "number" || entry < 0) return aggregateWeeklyXp(history, weekStart);
-  // Legacy accumulators were incremented for duel-bonus / live-room
-  // summaries too, before those were excluded from league XP. Subtract
-  // the excluded XP still visible in history so it cannot be published
-  // via the saved total; ordinary XP already truncated out of history
-  // stays counted (it is in the accumulator but not in either sum).
-  const excluded = excludedWeeklyXp(history, weekStart);
-  return Math.max(aggregateWeeklyXp(history, weekStart), entry - excluded, 0);
+  const aggregate = aggregateWeeklyXp(history, weekStart);
+  const weekOrigin = origin ?? classifyLeagueXpWeekOrigin(entry, history, weekStart);
+  if (weekOrigin !== "legacy-unfiltered") return Math.max(aggregate, entry, 0);
+  return Math.max(aggregate, entry - excludedWeeklyXp(history, weekStart), 0);
+}
+
+/**
+ * One-time migration for a legacy-unfiltered week: returns a copy of
+ * the accumulator with the flagged XP subtracted from that week's
+ * entry, plus the origin to record alongside it (`"filtered"`), so
+ * later resolves never subtract a second time. Filtered and
+ * unknown-origin entries are returned unchanged (unknown entries are
+ * preserved rather than guessed at); the history aggregate floors
+ * the migrated entry, matching `resolveWeeklyXp`. The input record
+ * is never mutated.
+ */
+export function migrateLegacyLeagueXpWeek(
+  accumulator: Record<string, number>,
+  history: SessionLike[],
+  weekStart: string,
+  origin?: LeagueXpWeekOrigin,
+): { accumulator: Record<string, number>; origin: LeagueXpWeekOrigin } {
+  const entry = accumulator[weekStart];
+  if (typeof entry !== "number" || entry < 0) {
+    return { accumulator: { ...accumulator }, origin: origin ?? "unknown" };
+  }
+  const weekOrigin = origin ?? classifyLeagueXpWeekOrigin(entry, history, weekStart);
+  if (weekOrigin !== "legacy-unfiltered") {
+    return { accumulator: { ...accumulator }, origin: weekOrigin };
+  }
+  return {
+    accumulator: {
+      ...accumulator,
+      [weekStart]: Math.max(
+        aggregateWeeklyXp(history, weekStart),
+        entry - excludedWeeklyXp(history, weekStart),
+        0,
+      ),
+    },
+    origin: "filtered",
+  };
 }
 
 /** Aggregate one week of XP for many users at once (keyed by user id). */

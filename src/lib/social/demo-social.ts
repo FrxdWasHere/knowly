@@ -204,6 +204,35 @@ export function hasStoredAuthSession(): boolean {
 }
 
 let brokerSessionProbe: Promise<boolean> | null = null;
+/**
+ * The broker probe's resolved answer, tracked separately from any
+ * token written to localStorage: seeding localStorage can fail
+ * (blocked/full third-party storage) while the broker session is
+ * perfectly real, and the demo network gate must lift on the
+ * resolved session itself, not on the local copy landing.
+ */
+let resolvedBrokerSession = false;
+let brokerProbeGeneration = 0;
+
+/** True once the broker probe has resolved to a live broker session. */
+export function hasResolvedBrokerSession(): boolean {
+  return resolvedBrokerSession;
+}
+
+/**
+ * Forget the cached broker probe when the session ends (sign-out,
+ * or a broker token that fails to restore). Without this the cached
+ * positive outlives the session: demo re-entry would keep answering
+ * "a real session exists" from cache, never re-ask the broker (now
+ * holding a logout tombstone), and the demo could never become
+ * active again. The generation bump stops a probe still in flight
+ * at invalidation time from resurrecting the resolved flag.
+ */
+export function invalidateConfiguredAuthSessionProbe(): void {
+  brokerProbeGeneration += 1;
+  brokerSessionProbe = null;
+  resolvedBrokerSession = false;
+}
 
 /**
  * Session presence through the configured auth storage, including a
@@ -211,12 +240,14 @@ let brokerSessionProbe: Promise<boolean> | null = null;
  * can live in the editor broker with no local `sb-*-auth-token` key,
  * so the localStorage scan above misses it and demo data would win
  * over the real account. The configured storage's getItem retrieves
- * (and seeds localStorage with) that session. Outside a framed
- * preview the configured storage IS localStorage, the scan already
- * answered, and this stays synchronous and network-free — ordinary
- * demo browsing never probes. The broker probe is cached per page
- * load: a positive result seeds the local key (the scan answers from
- * then on), and re-asking a silent broker would stall every guard.
+ * (and tries to seed localStorage with) that session; the resolved
+ * answer is tracked separately (see above) because that seeding
+ * can fail. Outside a framed preview the configured storage IS
+ * localStorage, the scan already answered, and this stays
+ * synchronous and network-free — ordinary demo browsing never
+ * probes. The broker probe is cached until the session ends
+ * (`invalidateConfiguredAuthSessionProbe`): re-asking a silent
+ * broker would stall every guard.
  */
 export async function hasConfiguredAuthSession(): Promise<boolean> {
   if (hasStoredAuthSession()) return true;
@@ -228,17 +259,23 @@ export async function hasConfiguredAuthSession(): Promise<boolean> {
     return false;
   }
   if (!storage || storage === window.localStorage) return false;
-  brokerSessionProbe ??= (async () => {
-    try {
-      const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
-      if (!url) return false;
-      // Supabase's default storage key: sb-<project-ref>-auth-token.
-      const ref = new URL(url).hostname.split(".")[0];
-      return Boolean(await storage.getItem(`sb-${ref}-auth-token`));
-    } catch {
-      return false;
-    }
-  })();
+  if (!brokerSessionProbe) {
+    const generation = brokerProbeGeneration;
+    brokerSessionProbe = (async () => {
+      try {
+        const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
+        if (!url) return false;
+        // Supabase's default storage key: sb-<project-ref>-auth-token.
+        const ref = new URL(url).hostname.split(".")[0];
+        const found = Boolean(await storage.getItem(`sb-${ref}-auth-token`));
+        if (generation === brokerProbeGeneration) resolvedBrokerSession = found;
+        return found;
+      } catch {
+        if (generation === brokerProbeGeneration) resolvedBrokerSession = false;
+        return false;
+      }
+    })();
+  }
   return brokerSessionProbe;
 }
 

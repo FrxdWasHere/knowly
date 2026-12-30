@@ -187,13 +187,38 @@ describe("syncWeeklyXp — inflated-total reconciliation", () => {
     expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 500 });
   });
 
-  it("weeklyXpToPublish: max-wins except a fully-explained excess", () => {
+  it("weeklyXpToPublish: max-wins except an exactly-explained excess", () => {
     expect(weeklyXpToPublish(null, 80, 0)).toBe(80);
     expect(weeklyXpToPublish(100, 300, 0)).toBe(300);
     expect(weeklyXpToPublish(500, 120, 0)).toBe(500); // ordinary stale device
-    expect(weeklyXpToPublish(500, 100, 55)).toBe(500); // gap not explained
-    expect(weeklyXpToPublish(155, 100, 55)).toBe(100); // exact inflation
-    expect(weeklyXpToPublish(130, 100, 55)).toBe(100); // excess within excluded
+    expect(weeklyXpToPublish(500, 100, 55)).toBe(500); // gap larger than excluded
+    expect(weeklyXpToPublish(155, 100, 55)).toBe(100); // exact inflation: evidence
+    // A gap merely within the excluded XP is not evidence the stored
+    // total contains it: 130 over a local 100 with 55 excluded is
+    // just as consistent with 30 legitimate XP from another device.
+    expect(weeklyXpToPublish(130, 100, 55)).toBe(130);
+    // The CodeRabbit case: local 100, excluded 25, stored 120 keeps
+    // the legitimate extra 20.
+    expect(weeklyXpToPublish(120, 100, 25)).toBe(120);
+    expect(weeklyXpToPublish(125, 100, 25)).toBe(100); // exact: stored held the bonus
+  });
+
+  it("preserves a legitimate extra over the local total despite visible excluded XP", async () => {
+    // Local history resolves to 100 ordinary + 25 excluded duel
+    // bonus; the stored 120 is 20 legitimate XP from another device,
+    // not the bonus — syncing must not drag it down to 100.
+    const builders = mockLeagueEntries(120, { user_id: "user-a", week_start: WEEK, xp: 120 });
+    const result = await syncWeeklyXp(
+      [
+        { date: mondayNoon, xpEarned: 100 },
+        { date: mondayNoon, xpEarned: 25, isDuelWinBonus: true },
+      ],
+      WEEK,
+      { [WEEK]: 100 },
+    );
+    expect(result.ok).toBe(true);
+    const upsert = builders[1].calls.find(([m]) => m === "upsert");
+    expect(upsert?.[1]).toEqual({ user_id: "user-a", week_start: WEEK, xp: 120 });
   });
 });
 

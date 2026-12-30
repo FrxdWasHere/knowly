@@ -9,7 +9,12 @@ import {
   exitDemoSession,
   isDemoNetworkGateActive,
 } from "@/lib/demo-session";
-import { getDemoSocial, hasConfiguredAuthSession } from "@/lib/social/demo-social";
+import {
+  getDemoSocial,
+  hasConfiguredAuthSession,
+  hasResolvedBrokerSession,
+  invalidateConfiguredAuthSessionProbe,
+} from "@/lib/social/demo-social";
 
 /** Client password floor (SEC-18); the server policy may be stricter. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -120,18 +125,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (authInitializedRef.current) return;
-    if (isDemoNetworkGateActive()) {
+    // A resolved broker session lifts the gate by itself, even when
+    // seeding its token into localStorage failed and the gate's
+    // local scan still sees no token. Keying the lift off the local
+    // copy alone re-entered this branch on every demoTick bump —
+    // the cached probe kept answering "found", ticking forever
+    // without ever initialising auth.
+    if (isDemoNetworkGateActive() && !hasResolvedBrokerSession()) {
       setSession(null);
       setLoading(false);
       // A broker-backed session (framed preview) has no local auth
       // token for the gate's scan to find. Probe the configured
-      // storage once: a hit seeds localStorage, and bumping demoTick
-      // re-runs this effect with the gate lifted so the real account
-      // wins. Outside a framed preview the probe is a no-op and
-      // ordinary demo browsing stays network-free.
+      // storage once: a hit records the resolved broker session,
+      // and bumping demoTick re-runs this effect with the gate
+      // lifted so auth initialises and restores that session
+      // through the brokered storage — the real account wins.
+      // Outside a framed preview the probe is a no-op and ordinary
+      // demo browsing stays network-free.
       let cancelled = false;
       void hasConfiguredAuthSession().then((found) => {
-        if (found && !cancelled) setDemoTick((tick) => tick + 1);
+        if (found && hasResolvedBrokerSession() && !cancelled) {
+          setDemoTick((tick) => tick + 1);
+        }
       });
       return () => {
         cancelled = true;
@@ -147,6 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setError(null);
       setLoading(false);
+      // The session ended (or a broker token failed to restore):
+      // forget the cached broker probe, or its stale positive would
+      // block demo re-entry for the rest of the page load.
+      if (
+        _event === "SIGNED_OUT" ||
+        (_event === "INITIAL_SESSION" && !nextSession && hasResolvedBrokerSession())
+      ) {
+        invalidateConfiguredAuthSessionProbe();
+      }
       // Item 96: a real sign-in or sign-out ends any demo dataset on this
       // device — otherwise Alex's fake friends and chats come back the
       // next time nobody is signed in.
@@ -277,6 +301,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setSession(null);
     }
+    // Session ended: forget any cached broker-session probe so a
+    // later demo entry re-asks instead of trusting the stale
+    // positive (the SIGNED_OUT listener does the same; this covers
+    // sign-outs where that event never lands).
+    invalidateConfiguredAuthSessionProbe();
     void navigate({ to: "/", replace: true });
   }, [navigate, isDemoSession]);
 

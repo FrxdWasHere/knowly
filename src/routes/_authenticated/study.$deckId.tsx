@@ -1580,6 +1580,23 @@ function RoundsSession() {
                     </Button>
                   </div>
                 )}
+                {(question.type === "fill-blank" || question.type === "short-answer") && (
+                  // Pointer path to a miss after reveal (CodeRabbit
+                  // PR #127 re-review): the answer input is frozen
+                  // while revealed and Submit is disabled on an empty
+                  // answer, so an empty revealed fill-blank/short-
+                  // answer could only Skip — never record the miss.
+                  // No "I knew it" twin: a correct typed answer still
+                  // goes through Submit/checkAnswer, and commit()
+                  // keeps the reveal cap (grade capped, no XP).
+                  <Button
+                    variant="destructive"
+                    className="mt-4 min-h-[52px] w-full shadow-[3px_3px_0_var(--shadow-ink)]"
+                    onClick={() => commit("incorrect")}
+                  >
+                    <X /> I missed it
+                  </Button>
+                )}
               </div>
             </FlipReveal>
           )}

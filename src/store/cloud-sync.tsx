@@ -23,6 +23,7 @@ import {
   exportCloudLocalContent,
   isValidCloudLocalContent,
   replaceCloudLocalContent,
+  stripRestorePointDeviceSettings,
   subscribeCloudLocalContent,
 } from "@/lib/cloud-local-content";
 import { saveAvatar } from "@/lib/avatar-store";
@@ -78,6 +79,54 @@ export function createSyncMutex(): <T>(fn: () => Promise<T>) => Promise<T> {
     );
     return run;
   };
+}
+
+/**
+ * What a firing auto-push timer may do, given the two distinct
+ * stand-down signals (CodeRabbit, PR #127):
+ *
+ * - `"defer-for-erase"`: an `eraseCloudCopy` attempt is in flight.
+ *   The timer stands down WITHOUT consuming the wipe pause and
+ *   WITHOUT touching the dirty marker — the erase has not succeeded
+ *   yet, so a pending push is still owed if it fails. The deferred
+ *   push is recorded and re-armed by the erase's failure path; only
+ *   a successful erase clears the dirty marker.
+ * - `"consume-wipe-pause"`: no erase is running and the one-shot
+ *   wipe pause is set (an "erase this device only" wipe, or the
+ *   device wipe Settings performs after a successful erase). The
+ *   wipe supersedes any earlier pending push, so consuming the
+ *   pause also clears the dirty marker.
+ * - `"push"`: neither signal is set; push as normal.
+ *
+ * Erase-in-progress wins over the wipe pause: a pause set before or
+ * during an erase must survive until the erase's outcome is known,
+ * or a failed erase would find its pending push already discarded.
+ */
+export type AutoPushTimerAction = "push" | "consume-wipe-pause" | "defer-for-erase";
+
+export function decideAutoPushTimerAction(signals: {
+  eraseInProgress: boolean;
+  wipePause: boolean;
+}): AutoPushTimerAction {
+  if (signals.eraseInProgress) return "defer-for-erase";
+  if (signals.wipePause) return "consume-wipe-pause";
+  return "push";
+}
+
+/**
+ * Whether a failed erase still owes the cloud a push: work was
+ * already dirty (in memory or as the persisted marker), or a push
+ * timer / queued push stood down for the erase while it ran. When
+ * true the failure path retains the dirty marker and re-arms the
+ * retry instead of leaving the pending work stranded until the
+ * next edit.
+ */
+export function shouldRearmPushAfterEraseFailure(pending: {
+  dirty: boolean;
+  persistedDirty: boolean;
+  pushDeferredForErase: boolean;
+}): boolean {
+  return pending.dirty || pending.persistedDirty || pending.pushDeferredForErase;
 }
 
 function serializeSnapshot(value: unknown): string {
@@ -222,10 +271,14 @@ export function stripSnapshotDeviceSettings(snapshot: CloudSnapshot): CloudSnaps
     ...(appState.settings
       ? withoutDeviceLocalSettings(appState as AppState)
       : (appState as AppState)),
+    // The shared sanitizer, not an inline `"potatoMode" in settings`
+    // check: a damaged point can carry non-object settings (e.g. a
+    // string), where `in` throws and takes the whole snapshot —
+    // recovery backup, cloud-backup download, stashed copy — down
+    // with it. Non-object points pass through untouched, as in
+    // backup-v2; shape validation belongs to the restore path.
     restorePoints: (restorePoints ?? []).map((point) =>
-      point.data?.settings && "potatoMode" in point.data.settings
-        ? { ...point, data: withoutDeviceLocalSettings(point.data) }
-        : point,
+      point && typeof point === "object" ? stripRestorePointDeviceSettings(point) : point,
     ),
     modulePrintPages: modulePrintPages ?? {},
     notes: notes ?? { notebooks: [], pages: [] },
@@ -433,11 +486,10 @@ export async function captureSnapshot(state: AppState): Promise<CloudSnapshot> {
     // (see PRESERVED_QUESTIONS_KEY in store/knowly.tsx).
     ...withPreservedExamQuestions(withoutDeviceLocalSettings(state)),
     ...content,
-    restorePoints: content.restorePoints.map((point) =>
-      point.data?.settings && "potatoMode" in point.data.settings
-        ? { ...point, data: withoutDeviceLocalSettings(point.data) }
-        : point,
-    ),
+    // Same shared sanitizer as stripSnapshotDeviceSettings (export
+    // already strips; this guards the capture boundary without an
+    // inline `in` check that throws on malformed settings).
+    restorePoints: content.restorePoints.map(stripRestorePointDeviceSettings),
     notes,
   };
   // Oversized snapshots are compressed and chunked by cloud-app-state;
@@ -1084,11 +1136,31 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const lastUploaded = useRef("");
   const activeUser = useRef<string | null>(null);
   const initializedFor = useRef<string | null>(null);
-  // Fix #1: one-shot pause for the auto-push effect, set by pauseAutoPush
-  // before an "erase this device only" wipe. The effect consumes it on
-  // its next firing; it is deliberately NOT sticky, or later edits would
-  // never auto-sync again. markSynced clears it as a safety.
-  const pauseAutoPushRef = useRef(false);
+  // Fix #1: one-shot WIPE pause for the auto-push effect, set by
+  // pauseAutoPush before an "erase this device only" wipe and by
+  // eraseCloudCopy only AFTER the erase has succeeded (Settings then
+  // wipes this device). The next timer firing consumes it and clears
+  // the dirty marker, because the wipe supersedes any pending push.
+  // It is deliberately NOT sticky, or later edits would never
+  // auto-sync again. markSynced clears it as a safety — eraseCloudCopy
+  // re-sets it after its markSynced call.
+  const wipePauseRef = useRef(false);
+  // Erases currently queued or running (a count: a second erase can
+  // queue behind the first). This is a separate signal from the wipe
+  // pause: while an erase is merely in progress, a firing push timer
+  // defers without consuming the pause or clearing the dirty marker,
+  // so a FAILED erase still owes that push. Only a successful erase
+  // (via markSynced) clears the marker. See decideAutoPushTimerAction.
+  const eraseInProgressRef = useRef(0);
+  // A push timer fired, or a queued push stood down, while an erase
+  // was in progress. The erase's outcome decides its fate: success
+  // discards it with the dirty marker; failure re-arms it as a retry.
+  const pushDeferredForEraseRef = useRef(false);
+  // The most recent erase attempt failed and no wipe/success has
+  // superseded that failure since. A push that queued behind the
+  // erase only stands down after the erase's failure path has run,
+  // so it consults this to re-arm itself instead of being stranded.
+  const lastEraseFailedRef = useRef(false);
   // Bumped synchronously when an erase starts. A push timer that fired
   // before the erase (and queued behind it on the mutex) captured the
   // old generation; inside the mutex it sees the change and stands
@@ -1140,8 +1212,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     lastUploaded.current = serializeSnapshot(snapshot);
     // A completed sync means the pause (if any) has served its purpose;
     // never let a stale one-shot flag linger and swallow a later push.
-    pauseAutoPushRef.current = false;
+    // This is also the only place a successful erase clears the dirty
+    // marker: eraseCloudCopy calls markSynced after the erase is
+    // confirmed, then re-sets the wipe pause for the device wipe.
+    wipePauseRef.current = false;
     pushDirtyRef.current = false;
+    pushDeferredForEraseRef.current = false;
+    lastEraseFailedRef.current = false;
     retryAttemptRef.current = 0;
     removeStorage(`${DIRTY_PREFIX}.${id}`);
     if (retryTimerRef.current !== null) {
@@ -1215,6 +1292,12 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       conflictResolverRef.current?.("theirs");
       conflictResolverRef.current = null;
       pushDirtyRef.current = false;
+      // The persisted dirty marker stays for the next sign-in; only
+      // the in-memory erase signals reset, so they cannot re-arm a
+      // push for the wrong account. An erase still running keeps its
+      // in-progress count until its finally decrements it.
+      pushDeferredForEraseRef.current = false;
+      lastEraseFailedRef.current = false;
       retryAttemptRef.current = 0;
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current);
@@ -1444,15 +1527,31 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
           pushQueuedRef.current = true;
           return;
         }
-        // Fix #1: an "erase this device only" wipe set the one-shot
-        // pause — consume it and skip this push so the empty library
-        // never reaches the cloud copy. Checked at timer fire, not at
-        // effect entry, so re-renders cannot swallow the pause.
-        if (pauseAutoPushRef.current) {
-          pauseAutoPushRef.current = false;
-          // The wipe supersedes any earlier failed push: its dirty
-          // marker must not re-fire a push of the emptied library.
+        // Checked at timer fire, not at effect entry, so re-renders
+        // cannot swallow either signal. Erase-in-progress and the
+        // wipe pause are separate (decideAutoPushTimerAction): a
+        // timer firing while an erase is merely running defers and
+        // leaves the dirty marker untouched, because the erase may
+        // still fail and owe this push; only the post-wipe pause —
+        // set after a successful erase, or before a device-only
+        // wipe — is consumed here and clears the marker, since that
+        // wipe supersedes the pending push.
+        const timerAction = decideAutoPushTimerAction({
+          eraseInProgress: eraseInProgressRef.current > 0,
+          wipePause: wipePauseRef.current,
+        });
+        if (timerAction === "defer-for-erase") {
+          pushDeferredForEraseRef.current = true;
+          return;
+        }
+        if (timerAction === "consume-wipe-pause") {
+          wipePauseRef.current = false;
+          // The wipe supersedes any earlier failed push or failed
+          // erase: its dirty marker must not re-fire a push of the
+          // emptied library.
           pushDirtyRef.current = false;
+          pushDeferredForEraseRef.current = false;
+          lastEraseFailedRef.current = false;
           retryAttemptRef.current = 0;
           removeStorage(`${DIRTY_PREFIX}.${currentUserId}`);
           return;
@@ -1465,10 +1564,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
           .current(() => {
             // Re-check inside the mutex, before capturing: this push
             // may have queued behind an erase that started after the
-            // timer fired (pause not yet set, generation not yet
-            // bumped). Running now would capture the pre-wipe library
-            // from stateRef and CAS it back over the erased copy.
-            if (pauseAutoPushRef.current || eraseGenerationRef.current !== generationAtFire) {
+            // timer fired (generation not yet bumped at fire time).
+            // Running now would capture the pre-wipe library from
+            // stateRef and CAS it back over the erased copy. Standing
+            // down here does not discard the push — the finally below
+            // records it as deferred, and the erase's outcome decides
+            // whether it is re-armed (failure) or discarded with the
+            // dirty marker (success).
+            if (
+              wipePauseRef.current ||
+              eraseInProgressRef.current > 0 ||
+              eraseGenerationRef.current !== generationAtFire
+            ) {
               skippedForErase = true;
               return Promise.resolve();
             }
@@ -1506,11 +1613,31 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
             pushInFlightRef.current = false;
             if (userRef.current?.id !== currentUserId) return;
             if (skippedForErase) {
-              // Superseded by an erase/wipe: neither a success (do not
-              // clear the dirty marker as if synced — a failed erase
-              // still owes this push, and its error status re-arms
-              // the retry) nor a failure to retry against the erase.
+              // Stood down for an erase/wipe: neither a success (never
+              // clear the dirty marker as if synced) nor a failure to
+              // retry against a still-running erase.
               pushQueuedRef.current = false;
+              if (eraseInProgressRef.current > 0) {
+                // The erase has not decided yet; its failure path
+                // re-arms this push, its success discards it.
+                pushDeferredForEraseRef.current = true;
+              } else if (lastEraseFailedRef.current && !wipePauseRef.current) {
+                // This push queued behind the erase, so it stood down
+                // only after the erase's failure path had already run
+                // — re-arm here, retaining the dirty marker, or the
+                // pending work would wait for the next edit.
+                pushDirtyRef.current = true;
+                writeStorage(`${DIRTY_PREFIX}.${currentUserId}`, new Date().toISOString());
+                const delay = syncRetryDelayMs(
+                  retryAttemptRef.current,
+                  Math.floor(Math.random() * 1000),
+                );
+                retryAttemptRef.current += 1;
+                requestAutoPush(delay);
+              }
+              // Otherwise a successful erase (dirty marker already
+              // cleared by its markSynced) or a pending device wipe
+              // superseded this push; nothing is owed.
               return;
             }
             if (failed) {
@@ -1642,13 +1769,18 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
    */
   const eraseCloudCopy = useCallback(() => {
     if (!user) return Promise.reject(new Error("Sign in before erasing your cloud copy."));
-    // Pause + generation bump synchronously, before queueing on the
-    // mutex: a push timer firing while the erase waits or runs must
-    // stand down inside the mutex instead of re-uploading the
-    // pre-wipe library over the erased copy.
-    pauseAutoPushRef.current = true;
+    // Erase-in-progress + generation bump synchronously, before
+    // queueing on the mutex: a push timer firing while the erase
+    // waits or runs must stand down instead of re-uploading the
+    // pre-wipe library over the erased copy. This deliberately does
+    // NOT set the wipe pause — that signal means "the wipe already
+    // happened, discard the pending push", and setting it here let
+    // a timer firing mid-erase clear the dirty marker, so a failed
+    // erase silently dropped the pending cloud push. The wipe pause
+    // is set only after the erase succeeds, below.
+    eraseInProgressRef.current += 1;
     eraseGenerationRef.current += 1;
-    return runExclusiveRef.current(async () => {
+    const eraseAttempt = runExclusiveRef.current(async () => {
       setStatus("syncing");
       setError(null);
       setNotice(null);
@@ -1725,12 +1857,16 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
               "still want it gone.",
           );
         }
+        // The erase succeeded and is confirmed: only now may the
+        // dirty marker be cleared (markSynced does it, along with
+        // any push deferred for this erase).
         markSynced(user.id, updatedAt, empty);
-        // markSynced clears the pause as a safety; the erase pause
-        // must outlive it until Settings wipes the device and the
-        // auto-push effect consumes it, or a queued push could run
-        // against the pre-wipe library in between.
-        pauseAutoPushRef.current = true;
+        // markSynced clears the wipe pause as a safety; the
+        // post-success wipe pause must outlive it until Settings
+        // wipes the device and the next auto-push timer consumes
+        // it, or a queued push could run against the pre-wipe
+        // library in between.
+        wipePauseRef.current = true;
         setNotice(
           resumingErase
             ? "Cloud copy erased — it was already empty, so cleanup was all that remained."
@@ -1738,26 +1874,56 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         );
         setStatus("synced");
       } catch (syncError: unknown) {
-        // Nothing was erased: release the pause so ordinary sync
-        // resumes. Pushes queued during the attempt still stand
-        // down on the generation change; the dirty marker + error
-        // status re-arm their retry.
-        pauseAutoPushRef.current = false;
+        // The erase did not succeed, so nothing about the pending
+        // push changes: the wipe pause (if a device wipe set one) is
+        // left exactly as it was, and the dirty marker is retained.
+        // If work was pending — already dirty, or a push deferred
+        // while this erase ran — re-arm its retry now instead of
+        // stranding it until the next edit. A push still queued
+        // behind this erase stands down after this path runs, so
+        // lastEraseFailedRef tells it to re-arm itself.
         console.error("[Cloud sync] Could not erase the cloud copy:", syncError);
         setError(describeError(syncError));
         setStatus("error");
+        if (isSyncIdentityUnchanged(userRef.current?.id, user.id)) {
+          lastEraseFailedRef.current = true;
+          if (
+            shouldRearmPushAfterEraseFailure({
+              dirty: pushDirtyRef.current,
+              persistedDirty: readStorage(`${DIRTY_PREFIX}.${user.id}`) !== null,
+              pushDeferredForErase: pushDeferredForEraseRef.current,
+            })
+          ) {
+            pushDeferredForEraseRef.current = false;
+            pushDirtyRef.current = true;
+            writeStorage(`${DIRTY_PREFIX}.${user.id}`, new Date().toISOString());
+            const delay = syncRetryDelayMs(
+              retryAttemptRef.current,
+              Math.floor(Math.random() * 1000),
+            );
+            retryAttemptRef.current += 1;
+            requestAutoPush(delay);
+          }
+        }
         throw syncError;
       }
     });
-  }, [user, markSynced]);
+    return eraseAttempt.finally(() => {
+      eraseInProgressRef.current = Math.max(0, eraseInProgressRef.current - 1);
+    });
+  }, [user, markSynced, requestAutoPush]);
 
   /**
-   * Fix #1: one-shot pause for the auto-push effect, used before an
-   * "erase this device only" wipe. The effect consumes it on its next
-   * firing; markSynced clears it as a safety. Never sticky.
+   * Fix #1: one-shot wipe pause for the auto-push effect, used before
+   * an "erase this device only" wipe. The next timer firing consumes
+   * it and clears the dirty marker; markSynced clears it as a safety.
+   * Never sticky, and distinct from erase-in-progress: this signal
+   * means the device wipe is happening, so pending pushes — including
+   * one owed by an earlier failed erase — are superseded.
    */
   const pauseAutoPush = useCallback(() => {
-    pauseAutoPushRef.current = true;
+    wipePauseRef.current = true;
+    lastEraseFailedRef.current = false;
   }, []);
 
   const restoreFromCloud = useCallback(
@@ -2072,6 +2238,12 @@ export async function pruneRecoveryBackups(
  * backup existing, so a logged-and-swallowed failure let unsynced
  * local work be replaced with no recovery copy. Pruning stays
  * best-effort — the new backup is already saved by then.
+ *
+ * Device-local settings are stripped through
+ * `stripSnapshotDeviceSettings` — the same shared sanitizer the
+ * cloud-backup download uses — so a restore point with malformed
+ * settings can neither leak Potato Mode into the backup nor throw
+ * and block it.
  */
 export async function saveRecoveryBackup(userId: string, snapshot: CloudSnapshot) {
   try {

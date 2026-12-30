@@ -4,8 +4,10 @@ import {
   aggregateWeeklyXp,
   aggregateWeeklyXpByUser,
   backfillLeagueXpWeek,
+  classifyLeagueXpWeekOrigin,
   isInWeek,
   localDayKey,
+  migrateLegacyLeagueXpWeek,
   parseDayKey,
   rankLeague,
   resolveWeeklyXp,
@@ -166,9 +168,90 @@ describe("per-week XP accumulator (Item 66)", () => {
       { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
       { date: new Date(2026, 11, 2, 12).getTime(), xpEarned: 30, isLiveRoom: true },
     ];
-    // Accumulator was incremented for everything: 100 + 25 + 30.
+    // Accumulator was incremented for everything: 100 + 25 + 30. The
+    // entry exactly accounts for the visible history, flagged XP
+    // included — evidence it is legacy-unfiltered, so it is corrected.
     expect(resolveWeeklyXp({ [week]: 155 }, withLegacy, week)).toBe(100);
-    // Ordinary XP truncated out of history stays counted.
-    expect(resolveWeeklyXp({ [week]: 200 }, withLegacy, week)).toBe(145);
+    // An entry above the visible total has truncated sessions behind
+    // it and its origin is unknowable from the numbers: 200 could be
+    // legacy (145 ordinary + 55 flagged) or a filtered entry with
+    // 200 ordinary XP. Preserving it never drops legitimate XP.
+    expect(resolveWeeklyXp({ [week]: 200 }, withLegacy, week)).toBe(200);
+    // With the origin recorded as legacy, the same entry corrects to
+    // 145 — ordinary XP truncated out of history stays counted.
+    expect(resolveWeeklyXp({ [week]: 200 }, withLegacy, week, "legacy-unfiltered")).toBe(145);
+  });
+  it("never subtracts flagged XP from a backfill-seeded entry", () => {
+    // Seeded by backfillLeagueXpWeek, which already excludes the
+    // duel bonus: the entry is the ordinary total only.
+    const seeded = backfillLeagueXpWeek(
+      [
+        ...history,
+        { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+      ],
+      week,
+    );
+    expect(seeded).toBe(100);
+    // History then truncates to the last ordinary session plus the
+    // flagged one. Subtracting the visible 25 again would resolve
+    // to 75 and drop legitimate XP; the seeded entry stands.
+    const truncated = [
+      history[2],
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+    ];
+    expect(resolveWeeklyXp({ [week]: seeded }, truncated, week)).toBe(100);
+    expect(resolveWeeklyXp({ [week]: seeded }, truncated, week, "filtered")).toBe(100);
+    // Later ordinary sessions added on top of the seed are preserved too.
+    const grown = addLeagueWeekXp({ [week]: seeded }, week, 30);
+    expect(resolveWeeklyXp(grown, truncated, week)).toBe(130);
+  });
+  it("classifies week origin by exact accounting against visible history", () => {
+    const withLegacy = [
+      ...history,
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+      { date: new Date(2026, 11, 2, 12).getTime(), xpEarned: 30, isLiveRoom: true },
+    ];
+    // Below ordinary + flagged: cannot be legacy.
+    expect(classifyLeagueXpWeekOrigin(100, withLegacy, week)).toBe("filtered");
+    expect(classifyLeagueXpWeekOrigin(130, withLegacy, week)).toBe("filtered");
+    // Exactly ordinary + flagged, with flagged XP visible: legacy.
+    expect(classifyLeagueXpWeekOrigin(155, withLegacy, week)).toBe("legacy-unfiltered");
+    // Above: truncated sessions, origin unknowable.
+    expect(classifyLeagueXpWeekOrigin(200, withLegacy, week)).toBe("unknown");
+    // No flagged XP visible: nothing to correct either way.
+    expect(classifyLeagueXpWeekOrigin(100, history, week)).toBe("filtered");
+  });
+  it("migrates a legacy week once and records it filtered", () => {
+    const withLegacy = [
+      ...history,
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+      { date: new Date(2026, 11, 2, 12).getTime(), xpEarned: 30, isLiveRoom: true },
+    ];
+    const legacy = { [week]: 155 };
+    const migrated = migrateLegacyLeagueXpWeek(legacy, withLegacy, week);
+    expect(migrated).toEqual({ accumulator: { [week]: 100 }, origin: "filtered" });
+    expect(legacy).toEqual({ [week]: 155 }); // input never mutated
+    // Migrating again with the recorded origin subtracts nothing.
+    expect(
+      migrateLegacyLeagueXpWeek(migrated.accumulator, withLegacy, week, migrated.origin),
+    ).toEqual({ accumulator: { [week]: 100 }, origin: "filtered" });
+    // Unknown-origin entries are preserved, never guessed at.
+    expect(migrateLegacyLeagueXpWeek({ [week]: 200 }, withLegacy, week)).toEqual({
+      accumulator: { [week]: 200 },
+      origin: "unknown",
+    });
+    // A recorded legacy origin migrates even with truncated history.
+    expect(
+      migrateLegacyLeagueXpWeek({ [week]: 200 }, withLegacy, week, "legacy-unfiltered"),
+    ).toEqual({ accumulator: { [week]: 145 }, origin: "filtered" });
+  });
+  it("keeps the history aggregate as the floor", () => {
+    const withLegacy = [
+      ...history,
+      { date: new Date(2026, 11, 2, 11).getTime(), xpEarned: 25, isDuelWinBonus: true },
+    ];
+    // Stale entry below the visible ordinary total resolves to it.
+    expect(resolveWeeklyXp({ [week]: 40 }, withLegacy, week)).toBe(100);
+    expect(resolveWeeklyXp({ [week]: 40 }, withLegacy, week, "legacy-unfiltered")).toBe(100);
   });
 });

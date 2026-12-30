@@ -33,15 +33,20 @@ export const Route = createFileRoute("/_authenticated/courses/$courseId/quiz")({
 });
 
 /**
- * Resolve a frozen shuffled ID order against the live pool, so
- * same-ID content corrections replace the displayed/graded object
- * without disturbing the order. IDs no longer in the pool drop out.
+ * Resolve a frozen shuffled pool-position order against the live pool,
+ * so same-ID content corrections replace the displayed/graded object
+ * without disturbing the order. Positions (not IDs) are tracked
+ * because two pool questions can share an ID: resolving by ID through
+ * a Map dropped the first of them and repeated the last. Positions
+ * that no longer point inside the pool drop out.
  */
-export function orderQuestionsByIds(pool: readonly Question[], ids: readonly string[]): Question[] {
-  const byId = new Map(pool.map((question) => [question.id, question]));
-  return ids
-    .map((id) => byId.get(id))
-    .filter((question): question is Question => question !== undefined);
+export function orderQuestionsByPositions(
+  pool: readonly Question[],
+  positions: readonly number[],
+): Question[] {
+  return positions
+    .filter((position) => Number.isInteger(position) && position >= 0 && position < pool.length)
+    .map((position) => pool[position]);
 }
 
 // Keyed by course + assessment: switching either on the same route
@@ -92,19 +97,24 @@ function CourseQuizPage() {
     // (quiz-engine treatment, CodeRabbit PR #94).
     return raw.filter((q) => !isSelfMarkedQuestionType(q.type));
   }, [course, selected, unknownAssessment]);
-  const poolSignature = pool.map((q) => q.id).join(",");
+  const poolSignature = JSON.stringify(pool.map((q) => q.id));
   // Question order shuffles per attempt (answers shuffled everywhere);
-  // the shuffled ID order is frozen by pool signature + attempt so a
-  // store re-render mid-attempt cannot reshuffle under the cursor,
-  // while the question objects themselves stay live: a same-ID
-  // correction arriving via Reload must display and grade the
+  // the shuffled pool-position order is frozen by pool signature +
+  // attempt so a store re-render mid-attempt cannot reshuffle under
+  // the cursor, while the question objects themselves stay live: a
+  // same-ID correction arriving via Reload must display and grade the
   // corrected version, not the object captured at shuffle time.
-  const shuffledIds = useMemo(
-    () => shuffleArray(pool.map((q) => q.id)),
+  // Positions, not IDs, so questions sharing an ID each keep their
+  // own slot instead of one dropping out and the other repeating.
+  const shuffledPositions = useMemo(
+    () => shuffleArray(pool.map((_, position) => position)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [poolSignature, attempt],
   );
-  const questions = useMemo(() => orderQuestionsByIds(pool, shuffledIds), [pool, shuffledIds]);
+  const questions = useMemo(
+    () => orderQuestionsByPositions(pool, shuffledPositions),
+    [pool, shuffledPositions],
+  );
 
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
