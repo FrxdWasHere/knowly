@@ -4,11 +4,19 @@
  * visit paid for print studios, the PDF worker, KaTeX and every route
  * before offline support even finished installing. Now install only
  * precaches the shell — entry chunks plus their static-import closure,
- * stylesheets and fonts — plus the demo profile/social JSON, because
- * the offline demo account must load with no network. Everything else
- * is runtime-cached cache-first on first use (sw.js fetch handler) and
- * filled opportunistically at idle time (sw.js message handler), so
- * offline completeness is preserved without blocking install on it.
+ * stylesheets and fonts. Everything else is runtime-cached cache-first
+ * on first use (sw.js fetch handler) and filled opportunistically at
+ * idle time (sw.js message handler), so offline completeness is
+ * preserved without blocking install on it.
+ *
+ * The demo profile/social JSON is deliberately NOT install-precached
+ * and NOT idle-filled: sample-profile.json alone is ~11 MB raw /
+ * 2.79 MB gzip, and every visitor (including signed-in users who will
+ * never open the demo) used to pay that download plus the Cache
+ * Storage quota. It is runtime-cached cache-first on first demo
+ * entry instead. Tradeoff, accepted explicitly: the demo loads
+ * offline only after one online demo entry has cached it; a
+ * never-entered demo needs network for its first entry.
  *
  * Pure and dependency-free so vite.config.ts can import it at build
  * time and vitest can cover it without a bundle.
@@ -21,8 +29,11 @@ export type BundleEntryLike = {
   imports?: string[];
 };
 
-/** Demo data precached alongside the shell: offline demo must work. */
-export const DEMO_PRECACHE_ASSETS = ["/sample-profile.json", "/sample-social.json"] as const;
+/**
+ * Demo data runtime-cached on first demo entry — never install-
+ * precached, never idle-filled (see the tradeoff note above).
+ */
+export const DEMO_RUNTIME_ASSETS = ["/sample-profile.json", "/sample-social.json"] as const;
 
 /**
  * Shell assets beyond the entry closure: stylesheets and the UI fonts
@@ -37,10 +48,12 @@ function isShellAsset(fileName: string): boolean {
 }
 
 export function classifyPrecacheAssets(bundle: Record<string, BundleEntryLike>): {
-  /** Precached at service-worker install: shell + critical + demo. */
+  /** Precached at service-worker install: shell + critical only. */
   assets: string[];
   /** Runtime-cached on first use / idle fill, never at install. */
   runtime: string[];
+  /** Demo JSON: runtime-cached on demo entry only, never idle-filled. */
+  demo: string[];
 } {
   const emitted = Object.values(bundle).filter(
     (entry) => entry.fileName.startsWith("assets/") && !entry.fileName.endsWith(".map"),
@@ -54,8 +67,9 @@ export function classifyPrecacheAssets(bundle: Record<string, BundleEntryLike>):
   // precaching everything rather than silently breaking offline.
   if (queue.length === 0) {
     return {
-      assets: [...emitted.map((entry) => `/${entry.fileName}`), ...DEMO_PRECACHE_ASSETS].sort(),
+      assets: emitted.map((entry) => `/${entry.fileName}`).sort(),
       runtime: [],
+      demo: [...DEMO_RUNTIME_ASSETS],
     };
   }
 
@@ -78,6 +92,5 @@ export function classifyPrecacheAssets(bundle: Record<string, BundleEntryLike>):
       assets.push(`/${entry.fileName}`);
     else runtime.push(`/${entry.fileName}`);
   }
-  assets.push(...DEMO_PRECACHE_ASSETS);
-  return { assets: assets.sort(), runtime: runtime.sort() };
+  return { assets: assets.sort(), runtime: runtime.sort(), demo: [...DEMO_RUNTIME_ASSETS] };
 }

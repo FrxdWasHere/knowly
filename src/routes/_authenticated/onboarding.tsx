@@ -233,17 +233,20 @@ export const STEP_TIPS = [
 function Chip({
   active,
   onClick,
+  disabled = false,
   children,
 }: {
   active: boolean;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        "press rounded-full border border-border px-3 py-1.5 text-xs transition-paper duration-(--motion-standard) hover:border-primary/60",
+        "press rounded-full border border-border px-3 py-1.5 text-xs transition-paper duration-(--motion-standard) hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-50",
         active && "border-primary bg-primary/15 text-primary",
       )}
     >
@@ -315,8 +318,16 @@ function Onboarding() {
     return saved !== null && saved < STEP_META.length ? saved : 0;
   });
   const [dir, setDir] = useState(1);
-  const { state, hydrated, completeOnboarding, updateSettings, addDeck, importState, setAvatar } =
-    useKnowly();
+  const {
+    state,
+    hydrated,
+    loadFailed,
+    completeOnboarding,
+    updateSettings,
+    addDeck,
+    importState,
+    setAvatar,
+  } = useKnowly();
   const { user } = useAuth();
   const navigate = useNavigate();
   const settings = state.settings;
@@ -332,7 +343,6 @@ function Onboarding() {
   const [backupError, setBackupError] = useState<string | null>(null);
   const [backupRestored, setBackupRestored] = useState(false);
   const [customSubject, setCustomSubject] = useState("");
-  const [studyTime, setStudyTime] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const avatarRef = useRef<HTMLInputElement>(null);
@@ -1759,13 +1769,49 @@ function Onboarding() {
                             {STUDY_TIMES.map((t) => (
                               <Chip
                                 key={t}
-                                active={studyTime === t}
-                                onClick={() => setStudyTime(studyTime === t ? "" : t)}
+                                // Resuming at this step before hydration
+                                // completes: a selection now would be
+                                // discarded when hydration replaces the
+                                // settings object with the saved state.
+                                // After a load failure hydration still
+                                // completes (on the empty fallback), but
+                                // autosave stays paused until recovery,
+                                // so a selection would sit unsaved and
+                                // be lost — keep the chip disabled and
+                                // point at recovery below instead
+                                // (CodeRabbit PR #127 re-review).
+                                disabled={!hydrated || loadFailed}
+                                active={settings.preferredStudyTime === t}
+                                onClick={() =>
+                                  updateSettings({
+                                    preferredStudyTime: settings.preferredStudyTime === t ? "" : t,
+                                  })
+                                }
                               >
                                 {t}
                               </Chip>
                             ))}
                           </div>
+                          {loadFailed && (
+                            <div className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm">
+                              <p className="font-medium">
+                                Your saved library couldn&apos;t be loaded.
+                              </p>
+                              <p className="mt-1 text-muted-foreground">
+                                Saving is paused so nothing overwrites the preserved copy, which
+                                means this choice can&apos;t be kept yet. Recover your library
+                                first, then come back and pick a study time.
+                              </p>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="mt-3"
+                                onClick={() => void navigate({ to: "/snapshots" })}
+                              >
+                                Recover from Snapshots &amp; Backup
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
 

@@ -7,8 +7,8 @@ import { MathText } from "@/components/math/math-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useKnowly } from "@/store/knowly";
-import { dayKey, formatDuration } from "@/lib/answers";
-import { DAY_MS } from "@/lib/srs";
+import { formatDuration } from "@/lib/answers";
+import { accuracyPercent, conceptMastery, recentDayKeys, safeCount } from "@/lib/progress-report";
 import { currentStreak, levelFromXp } from "@/lib/gamification";
 import { cn } from "@/lib/utils";
 
@@ -39,30 +39,22 @@ function StatsPage() {
   const { state } = useKnowly();
   const p = state.progress;
   const { level, pct, intoLevel, needed } = levelFromXp(p.lifetimeXp);
-  const accuracy = p.totalAnswered ? Math.round((p.totalCorrect / p.totalAnswered) * 100) : 0;
+  const accuracy = accuracyPercent(p.totalCorrect, p.totalAnswered);
 
-  const heatmap = useMemo(() => {
-    const days: { key: string; count: number }[] = [];
-    for (let i = 83; i >= 0; i--) {
-      const key = dayKey(Date.now() - i * DAY_MS);
-      days.push({ key, count: p.studyDays[key] ?? 0 });
-    }
-    return days;
-  }, [p.studyDays]);
-
-  const concepts = useMemo(
-    () =>
-      Object.entries(p.conceptStats)
-        .map(([name, s]) => ({ name, ...s, pct: Math.round((s.correct / s.total) * 100) }))
-        .sort((a, b) => a.pct - b.pct),
-    [p.conceptStats],
+  // Calendar-day stepping: fixed 24h steps duplicate a day when clocks go
+  // back and skip one when they go forward.
+  const heatmap = useMemo(
+    () => recentDayKeys(84).map((key) => ({ key, count: safeCount(p.studyDays[key]) })),
+    [p.studyDays],
   );
+
+  const concepts = useMemo(() => conceptMastery(p.conceptStats), [p.conceptStats]);
 
   const maxCount = Math.max(1, ...heatmap.map((d) => d.count));
 
   const cards = [
-    { label: "Questions answered", value: p.totalAnswered.toLocaleString() },
-    { label: "Overall accuracy", value: `${accuracy}%` },
+    { label: "Questions answered", value: safeCount(p.totalAnswered).toLocaleString() },
+    { label: "Overall accuracy", value: accuracy === null ? "—" : `${accuracy}%` },
     { label: "Study time", value: formatDuration(p.studyTimeMs) },
     { label: "Current streak", value: `${currentStreak(p)}d` },
     { label: "Longest streak", value: `${p.longestStreak}d` },
@@ -100,7 +92,7 @@ function StatsPage() {
         <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2">
           <div
             className="h-full rounded-full bg-primary transition-paper"
-            style={{ width: `${pct}%` }}
+            style={{ width: `${Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0))}%` }}
           />
         </div>
       </section>
@@ -213,7 +205,19 @@ function StatsPage() {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="font-display text-sm font-bold">{h.percentage}%</p>
+                    {/* Session score, not answered-only accuracy: the
+                        recorded percentage counts skips in the denominator
+                        (blanks), so 1 correct + 9 skips is 10%, not 100%
+                        (CodeRabbit PR #127). safeCount guards legacy rows
+                        missing `skipped`; no questions at all stays "—". */}
+                    <p className="font-display text-sm font-bold">
+                      {accuracyPercent(h.correct, safeCount(h.answered) + safeCount(h.skipped)) ??
+                        "—"}
+                      {accuracyPercent(h.correct, safeCount(h.answered) + safeCount(h.skipped)) ===
+                      null
+                        ? ""
+                        : "%"}
+                    </p>
                     <p className="text-muted-foreground capitalize">{h.mode}</p>
                   </div>
                 </li>

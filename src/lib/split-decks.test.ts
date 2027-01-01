@@ -3,7 +3,7 @@
  * questions' state, and get a freshly built learning path.
  */
 import { describe, expect, it } from "vitest";
-import { buildSplitDeckPiece, splitDeckGroups } from "./split-decks";
+import { buildSplitDeckPiece, splitDeckGroups, splitImpact } from "./split-decks";
 import type { Deck, Question } from "./types";
 
 function q(id: string, tags: string[] = []): Question {
@@ -99,5 +99,16 @@ describe("buildSplitDeckPiece — a piece carries only its own state", () => {
     expect(pieceB.suspended).toEqual(["q3"]);
     expect(pieceB.notes).toEqual({});
     expect(pieceB.srs).toEqual({});
+  });
+});
+
+describe("splitImpact", () => {
+  it("previews piece sizes and confirms no card is left out", () => {
+    const original = deck();
+    const groups = splitDeckGroups(original, "tags", 20, ["a", "b"]);
+    const impact = splitImpact(original, groups);
+    expect(impact.pieceCount).toBe(groups.filter((g) => g.questions.length > 0).length);
+    expect(impact.pieceSizes.reduce((n, size) => n + size, 0)).toBe(4);
+    expect(impact.cardsLeftOut).toBe(0);
   });
 });

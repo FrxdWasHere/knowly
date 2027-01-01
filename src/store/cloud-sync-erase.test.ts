@@ -45,11 +45,13 @@ vi.mock("@/components/sync-conflict-dialog", () => ({
 }));
 
 import {
+  decideAutoPushTimerAction,
   eraseExpectedUpdatedAt,
   eraseWillConflict,
   freshDefaultSnapshot,
   isCommittedEraseRevision,
   isEraseStillCurrent,
+  shouldRearmPushAfterEraseFailure,
 } from "./cloud-sync";
 import type { CloudAppState } from "@/lib/cloud-app-state";
 
@@ -149,5 +151,64 @@ describe("isEraseStillCurrent (confirmation bound to the erase revision)", () =>
     expect(isEraseStillCurrent(null, emptyCopy.updatedAt)).toBe(false);
     // Same-millisecond overwrite: equal revision, non-empty state.
     expect(isEraseStillCurrent(fullCopy, fullCopy.updatedAt)).toBe(false);
+  });
+});
+
+describe("erase-in-progress vs wipe pause (CodeRabbit, PR #127)", () => {
+  // The two signals used to be one flag: eraseCloudCopy set the wipe
+  // pause up front, so a push timer firing mid-erase consumed it and
+  // cleared the dirty marker — and when the erase then failed, the
+  // pending cloud push was silently dropped.
+  it("defers a timer firing during an erase without consuming the wipe pause", () => {
+    expect(decideAutoPushTimerAction({ eraseInProgress: true, wipePause: false })).toBe(
+      "defer-for-erase",
+    );
+    // Even with a wipe pause already set, the erase outcome decides
+    // first: the pause must survive until success/failure is known.
+    expect(decideAutoPushTimerAction({ eraseInProgress: true, wipePause: true })).toBe(
+      "defer-for-erase",
+    );
+  });
+
+  it("consumes the wipe pause only when no erase is running", () => {
+    // Post-success erase / device-only wipe: the wipe supersedes the
+    // pending push and its dirty marker.
+    expect(decideAutoPushTimerAction({ eraseInProgress: false, wipePause: true })).toBe(
+      "consume-wipe-pause",
+    );
+    expect(decideAutoPushTimerAction({ eraseInProgress: false, wipePause: false })).toBe("push");
+  });
+
+  it("re-arms after a failed erase whenever work was pending", () => {
+    expect(
+      shouldRearmPushAfterEraseFailure({
+        dirty: true,
+        persistedDirty: false,
+        pushDeferredForErase: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldRearmPushAfterEraseFailure({
+        dirty: false,
+        persistedDirty: true,
+        pushDeferredForErase: false,
+      }),
+    ).toBe(true);
+    // A push that stood down for the erase is owed even if it had
+    // not failed yet and so never set the dirty marker.
+    expect(
+      shouldRearmPushAfterEraseFailure({
+        dirty: false,
+        persistedDirty: false,
+        pushDeferredForErase: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldRearmPushAfterEraseFailure({
+        dirty: false,
+        persistedDirty: false,
+        pushDeferredForErase: false,
+      }),
+    ).toBe(false);
   });
 });

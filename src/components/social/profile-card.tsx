@@ -63,7 +63,7 @@ const STATUS_DOT: Record<ProfileStatus, string> = {
 export function ProfileCard({
   profile,
   avatarUrl,
-  status = "offline",
+  status,
   activity = null,
   friendsCount = null,
   mutualFriends = null,
@@ -71,6 +71,11 @@ export function ProfileCard({
   profile: SocialProfile;
   /** Resolved avatar image URL (useAvatarUrl), or null for the emoji avatar. */
   avatarUrl?: string | null;
+  /**
+   * Real presence only, when the caller actually knows it. Omit when
+   * unknown — no dot/chip renders, rather than fabricating Online
+   * (signed-in is not presence) or Offline.
+   */
   status?: ProfileStatus;
   activity?: ProfileActivity | null;
   /** Own profile: how many friends I have. Omit when unknown. */
@@ -130,14 +135,18 @@ export function ProfileCard({
                 )}
               </div>
             </div>
-            <span
-              aria-label={status === "online" ? "Online" : "Offline"}
-              title={status === "online" ? "Online" : "Offline"}
-              className="absolute bottom-1 right-1 size-5 rounded-full border-[3px] border-solid"
-              style={{ backgroundColor: STATUS_DOT[status], borderColor: "var(--card)" }}
-            />
+            {status ? (
+              <span
+                aria-label={status === "online" ? "Online" : "Offline"}
+                title={status === "online" ? "Online" : "Offline"}
+                className="absolute bottom-1 right-1 size-5 rounded-full border-[3px] border-solid"
+                style={{ backgroundColor: STATUS_DOT[status], borderColor: "var(--card)" }}
+              />
+            ) : null}
           </div>
-          <p className="chip mb-1">{status === "online" ? "● Online" : "○ Offline"}</p>
+          {status ? (
+            <p className="chip mb-1">{status === "online" ? "● Online" : "○ Offline"}</p>
+          ) : null}
         </div>
 
         {/* Names + badges — display name big, username muted below it. */}

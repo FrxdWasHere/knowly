@@ -48,7 +48,7 @@ vi.mock("./friendships", () => ({
   areFriends: (_id: string) => Promise.resolve({ ok: true, data: friendMocks.areFriends }),
 }));
 
-import { cancelDuel, createDuel, getDuel, submitDuelResult } from "./duels";
+import { MAX_DUEL_QUESTIONS, cancelDuel, createDuel, getDuel, submitDuelResult } from "./duels";
 
 /** Thenable query builder that records every call, like supabase-js. */
 type Call = [string, ...unknown[]];
@@ -83,6 +83,10 @@ class Builder {
   }
   in(...args: unknown[]) {
     this.calls.push(["in", ...args]);
+    return this;
+  }
+  is(...args: unknown[]) {
+    this.calls.push(["is", ...args]);
     return this;
   }
   order(...args: unknown[]) {
@@ -438,6 +442,20 @@ describe("createDuel — friendship check (Item 78)", () => {
     if (!result.ok) expect(result.error).toBe("forbidden");
     expect(lastBuilder).toBeNull();
   });
+
+  it("rejects more than 200 questions before touching the duels table (#25)", async () => {
+    expect(MAX_DUEL_QUESTIONS).toBe(200);
+    const result = await createDuel({ ...input, question_count: MAX_DUEL_QUESTIONS + 1 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain("at most 200 questions");
+    expect(lastBuilder).toBeNull();
+  });
+
+  it("still creates a duel at exactly 200 questions", async () => {
+    const result = await createDuel({ ...input, question_count: MAX_DUEL_QUESTIONS });
+    expect(result.ok).toBe(true);
+    expect(lastBuilder?.calls.some(([m]) => m === "insert")).toBe(true);
+  });
 });
 
 describe("cancelDuel — challenger withdraws a pending duel (Item 83)", () => {
@@ -480,5 +498,63 @@ describe("cancelDuel — challenger withdraws a pending duel (Item 83)", () => {
     const result = await cancelDuel("duel-1");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe("signed-out");
+  });
+});
+
+describe("submitDuelResult — score guards (write-once / participant / bounds)", () => {
+  const result = { score: 8, total: 10, time_ms: 50_000, hints_used: 0 };
+
+  function serve(duel: Record<string, unknown>) {
+    mocks.client.from = vi.fn(() => {
+      const b = table("duels");
+      b.resolveWith = { data: duel, error: null };
+      return b;
+    });
+  }
+
+  it("rejects rewriting my own score after I already played", async () => {
+    serve(
+      baseDuel({
+        status: "active",
+        challenger_score: 3,
+        challenger_time_ms: 90_000,
+        challenger_completed_at: "2026-12-01T10:00:00Z",
+      }),
+    );
+    const submitted = await submitDuelResult("duel-1", result);
+    expect(submitted.ok).toBe(false);
+    if (!submitted.ok) expect(submitted.error).toBe("conflict");
+    expect(lastBuilder!.calls.some(([m]) => m === "update")).toBe(false);
+  });
+
+  it("rejects a non-participant instead of defaulting to the challenged side", async () => {
+    mocks.auth = { ok: true, userId: "user-c" };
+    serve(baseDuel({ status: "active" }));
+    const submitted = await submitDuelResult("duel-1", result);
+    expect(submitted.ok).toBe(false);
+    if (!submitted.ok) expect(submitted.error).toBe("forbidden");
+    expect(lastBuilder!.calls.some(([m]) => m === "update")).toBe(false);
+  });
+
+  it("rejects out-of-bounds score/time/hints", async () => {
+    serve(baseDuel({ status: "active" }));
+    for (const bad of [
+      { ...result, score: 11 },
+      { ...result, score: -1 },
+      { ...result, time_ms: -5 },
+      { ...result, hints_used: -1 },
+    ]) {
+      const submitted = await submitDuelResult("duel-1", bad);
+      expect(submitted.ok).toBe(false);
+    }
+    expect(lastBuilder!.calls.some(([m]) => m === "update")).toBe(false);
+  });
+
+  it("constrains the update to pending/active + my side unplayed", async () => {
+    serve(baseDuel({ status: "active" }));
+    const submitted = await submitDuelResult("duel-1", result);
+    expect(submitted.ok).toBe(true);
+    expect(hasCall(lastBuilder!, "in", "status", ["pending", "active"])).toBe(true);
+    expect(hasCall(lastBuilder!, "is", "challenger_completed_at", null)).toBe(true);
   });
 });

@@ -440,20 +440,21 @@ function offlineAssetsPlugin(): Plugin {
     generateBundle(_options, bundle) {
       if (this.environment.config.build.ssr) return;
 
-      // Shell + critical only at install (Wave D): entry closure, CSS,
-      // UI fonts and the demo profile/social JSON (the demo is a
-      // local-only offline account, so its data must precache; it is
-      // non-core in sw.js, so a failure there never blocks offline).
-      // Every other chunk is listed under `runtime`: cache-first on
-      // first use, plus an idle-time fill, instead of ~2.9 MB gzip of
-      // JS/CSS/fonts blocking service-worker install.
-      const { assets, runtime } = classifyPrecacheAssets(bundle);
+      // Shell + critical only at install (Wave D): entry closure, CSS
+      // and UI fonts. Every other chunk is listed under `runtime`:
+      // cache-first on first use, plus an idle-time fill, instead of
+      // ~2.9 MB gzip of JS/CSS/fonts blocking service-worker install.
+      // The demo profile/social JSON (~2.79 MB gzip) is listed under
+      // `demo`: runtime-cached on first demo entry only — never
+      // install-precached or idle-filled for non-demo users. Tradeoff:
+      // offline demo works after one online demo entry, not before.
+      const { assets, runtime, demo } = classifyPrecacheAssets(bundle);
       if (assets.length === 0) return;
 
       this.emitFile({
         type: "asset",
         fileName: "knowly-precache.json",
-        source: `${JSON.stringify({ version: packageJson.version, assets, runtime }, null, 2)}\n`,
+        source: `${JSON.stringify({ version: packageJson.version, assets, runtime, demo }, null, 2)}\n`,
       });
       this.emitFile({
         type: "asset",

@@ -64,9 +64,12 @@ export async function sendFriendRequest(addresseeId: string): Promise<SocialResu
   // A declined request used to brick the pair forever: the unique pair
   // index rejects a second insert, and nothing ever freed the slot
   // (Item 12). Revive a declined row back to pending instead of
-  // inserting — the same status-only update accept/decline already use,
-  // so no new RLS surface. The row keeps its original direction; either
-  // side can then accept it.
+  // inserting. Party-pin: the revive explicitly re-states the only two
+  // legitimate parties (me → the person I am asking) and the query is
+  // constrained to a row between exactly us, so a revive can never
+  // reassign the row to a third party. The friendships_guard migration
+  // derives the same direction server-side and ignores forged parties;
+  // this client pin is defence-in-depth (and correct pre-migration).
   const existing = await getFriendshipWith(addresseeId);
   if (!existing.ok) return existing;
   if (isDeclineCooldownActive(existing.data, auth.userId)) {
@@ -76,11 +79,19 @@ export async function sendFriendRequest(addresseeId: string): Promise<SocialResu
     );
   }
   if (existing.data?.status === "declined") {
+    const parties = [existing.data.requester_id, existing.data.addressee_id];
+    if (!parties.includes(auth.userId) || !parties.includes(addresseeId)) {
+      return socialError("conflict", "That friend request can't be re-sent.");
+    }
     const revived = await client
       .from("friendships")
-      .update({ status: "pending" })
+      .update({ status: "pending", requester_id: auth.userId, addressee_id: addresseeId })
       .eq("id", existing.data.id)
       .eq("status", "declined")
+      .or(
+        `and(requester_id.eq.${auth.userId},addressee_id.eq.${addresseeId}),` +
+          `and(requester_id.eq.${addresseeId},addressee_id.eq.${auth.userId})`,
+      )
       .select("*")
       .single();
     return wrapQuery(revived, "Could not send the friend request.") as SocialResult<Friendship>;

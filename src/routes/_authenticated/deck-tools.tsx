@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { GitMerge, Split, ArrowRight, Trash2 } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -10,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { useKnowly } from "@/store/knowly";
 import { oceanDeckColor, DECK_COLORS } from "@/lib/defaults";
 import { buildLearningPath } from "@/lib/learning-paths";
-import { mergeDecks } from "@/lib/merge-decks";
-import { buildSplitDeckPiece, splitDeckGroups } from "@/lib/split-decks";
+import { mergeDecks, mergeImpact } from "@/lib/merge-decks";
+import { buildSplitDeckPiece, splitDeckGroups, splitImpact } from "@/lib/split-decks";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { Deck, LearningPath } from "@/lib/types";
 
@@ -40,9 +42,54 @@ export const Route = createFileRoute("/_authenticated/deck-tools")({
   ),
 });
 
+/** Structural equality for plain deck data (objects/arrays/primitives). */
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
+  }
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  return (
+    aKeys.length === bKeys.length &&
+    aKeys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(b, key) &&
+        deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
+/**
+ * An Undo is only safe while every output deck still exists exactly
+ * as the operation left it and no original has reappeared. Otherwise
+ * restoring the pre-operation snapshots would silently discard work
+ * saved since (e.g. notes edited on an output deck), or duplicate
+ * content another operation already consumed/restored.
+ */
+export function canUndoDeckOperation(
+  currentDecks: readonly Deck[],
+  outputs: readonly Deck[],
+  originals: readonly Deck[],
+): boolean {
+  if (originals.some((original) => currentDecks.some((deck) => deck.id === original.id))) {
+    return false;
+  }
+  return outputs.every((output) => {
+    const current = currentDecks.find((deck) => deck.id === output.id);
+    return current !== undefined && deepEqual(current, output);
+  });
+}
+
 function DeckToolsPage() {
   const { state, setState } = useKnowly();
   const router = useRouter();
+  // Latest decks for Undo callbacks, whose toast closure captures the
+  // decks from operation time — staleness must be judged against now.
+  const decksRef = useRef(state.decks);
+  decksRef.current = state.decks;
 
   // Merge state
   const [mergeIds, setMergeIds] = useState<string[]>([]);
@@ -65,6 +112,25 @@ function DeckToolsPage() {
     return [...tags].sort();
   }, [splitDeck]);
   const [splitTagsPicked, setSplitTagsPicked] = useState<string[]>([]);
+  const [confirmMerge, setConfirmMerge] = useState(false);
+  const [confirmSplit, setConfirmSplit] = useState(false);
+
+  const mergeDecksPicked = useMemo(
+    () => state.decks.filter((d) => mergeIds.includes(d.id)),
+    [state.decks, mergeIds],
+  );
+  const mergePreview = useMemo(() => mergeImpact(mergeDecksPicked), [mergeDecksPicked]);
+  const splitGroups = useMemo(() => {
+    if (!splitDeck) return [];
+    const picked = splitTagsPicked.length ? splitTagsPicked : splitTags;
+    return splitDeckGroups(splitDeck, splitMode, splitSize, picked).filter(
+      (g) => g.questions.length > 0,
+    );
+  }, [splitDeck, splitMode, splitSize, splitTags, splitTagsPicked]);
+  const splitPreview = useMemo(
+    () => (splitDeck ? splitImpact(splitDeck, splitGroups) : null),
+    [splitDeck, splitGroups],
+  );
 
   const toggleMerge = (id: string) =>
     setMergeIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -95,10 +161,34 @@ function DeckToolsPage() {
       console.warn("[DeckTools] Could not build a learning path for the merged deck", err);
     }
     const merged: Deck = learningPath ? { ...base, learningPath } : base;
+    const originals = decks;
     setState((s) => ({
       ...s,
       decks: [...s.decks.filter((d) => !mergeIds.includes(d.id)), merged],
     }));
+    toast.success(`Merged ${originals.length} decks into “${merged.title}”.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (!canUndoDeckOperation(decksRef.current, [merged], originals)) {
+            toast.error("Can't undo — the merged deck has changed since. Your newer work is kept.");
+            return;
+          }
+          setState((s) =>
+            // Re-check at apply time: state may have moved again
+            // between the click and this updater running.
+            canUndoDeckOperation(s.decks, [merged], originals)
+              ? {
+                  ...s,
+                  // Remove only the merged deck and restore the originals, so
+                  // unrelated deck changes made since are not clobbered.
+                  decks: [...s.decks.filter((d) => d.id !== merged.id), ...originals],
+                }
+              : s,
+          );
+        },
+      },
+    });
     setMergeIds([]);
     setMergeTitle("");
     setMergeSubject("");
@@ -107,11 +197,9 @@ function DeckToolsPage() {
 
   const doSplit = () => {
     if (!splitDeck) return;
-    const picked = splitTagsPicked.length ? splitTagsPicked : splitTags;
-    const groups = splitDeckGroups(splitDeck, splitMode, splitSize, picked).filter(
-      (g) => g.questions.length > 0,
-    );
+    const groups = splitGroups;
     if (groups.length < 2) return;
+    const original = splitDeck;
 
     const colorSeq = DECK_COLORS.indexOf(splitDeck.color);
     const newDecks: Deck[] = groups.map((g, i) =>
@@ -122,6 +210,25 @@ function DeckToolsPage() {
       ...s,
       decks: [...s.decks.filter((d) => d.id !== splitId), ...newDecks],
     }));
+    toast.success(`Split “${original.title}” into ${newDecks.length} decks.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (!canUndoDeckOperation(decksRef.current, newDecks, [original])) {
+            toast.error("Can't undo — a split deck has changed since. Your newer work is kept.");
+            return;
+          }
+          setState((s) =>
+            canUndoDeckOperation(s.decks, newDecks, [original])
+              ? {
+                  ...s,
+                  decks: [...s.decks.filter((d) => !newDecks.some((n) => n.id === d.id)), original],
+                }
+              : s,
+          );
+        },
+      },
+    });
     setSplitId("");
     setSplitTagsPicked([]);
     void router.invalidate();
@@ -195,7 +302,20 @@ function DeckToolsPage() {
             </div>
           </div>
 
-          <Button className="mt-4" onClick={doMerge} disabled={mergeIds.length < 2}>
+          {mergeIds.length >= 2 && (
+            <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">
+              {mergePreview.sourceCards} cards become {mergePreview.mergedCards}
+              {mergePreview.duplicatesRemoved > 0 &&
+                ` (${mergePreview.duplicatesRemoved} duplicate${mergePreview.duplicatesRemoved === 1 ? "" : "s"} removed)`}
+              . Mastered, bookmarks, pauses and notes carry over. The {mergePreview.deckCount}{" "}
+              original decks are replaced — you can undo right after.
+            </p>
+          )}
+          <Button
+            className="mt-4"
+            onClick={() => setConfirmMerge(true)}
+            disabled={mergeIds.length < 2}
+          >
             Merge {mergeIds.length > 1 ? `${mergeIds.length} decks` : "decks"}
             <ArrowRight className="ml-2 size-4" />
           </Button>
@@ -289,7 +409,26 @@ function DeckToolsPage() {
                 </div>
               )}
 
-              <Button className="mt-4" onClick={doSplit}>
+              {splitPreview &&
+                (splitPreview.pieceCount >= 2 ? (
+                  <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">
+                    Creates {splitPreview.pieceCount} decks of {splitPreview.pieceSizes.join(", ")}{" "}
+                    cards
+                    {splitPreview.cardsLeftOut > 0 &&
+                      ` — ${splitPreview.cardsLeftOut} cards would be left out`}
+                    . The original deck is replaced — you can undo right after.
+                  </p>
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">
+                    This only makes one deck, so there is nothing to split. Pick more tags or a
+                    smaller size.
+                  </p>
+                ))}
+              <Button
+                className="mt-4"
+                onClick={() => setConfirmSplit(true)}
+                disabled={!splitPreview || splitPreview.pieceCount < 2}
+              >
                 Split deck
               </Button>
               <Button
@@ -307,6 +446,27 @@ function DeckToolsPage() {
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={confirmMerge}
+        onOpenChange={setConfirmMerge}
+        title={`Merge ${mergePreview.deckCount} decks?`}
+        description={`${mergePreview.sourceCards} cards become ${mergePreview.mergedCards} in “${mergeTitle.trim() || "Merged deck"}”${mergePreview.duplicatesRemoved ? `, removing ${mergePreview.duplicatesRemoved} duplicate copies` : ""}. ${mergePreview.masteredKept} mastered, ${mergePreview.bookmarksKept} bookmarked, ${mergePreview.suspendedKept} paused and ${mergePreview.notesKept} noted cards keep their state. The original decks are replaced; Undo is offered right after.`}
+        confirmLabel="Merge decks"
+        onConfirm={doMerge}
+      />
+      <ConfirmDialog
+        open={confirmSplit}
+        onOpenChange={setConfirmSplit}
+        title={splitDeck ? `Split “${splitDeck.title}”?` : "Split deck?"}
+        description={
+          splitPreview
+            ? `This creates ${splitPreview.pieceCount} decks (${splitPreview.pieceSizes.join(", ")} cards) and replaces the original. Review progress, bookmarks, pauses and notes stay with their cards; Undo is offered right after.`
+            : undefined
+        }
+        confirmLabel="Split deck"
+        onConfirm={doSplit}
+      />
     </div>
   );
 }

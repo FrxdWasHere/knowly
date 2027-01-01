@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, RefreshCw, Swords, X } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -42,6 +42,13 @@ export const Route = createFileRoute("/_authenticated/duels/$duelId")({
 // Keyed by duel id so the previous duel never renders under the next.
 function DuelDetailRoute() {
   const { duelId } = Route.useParams();
+  const matches = useMatches();
+  // R-1: play is a child route — hand over to it via <Outlet /> (see
+  // duels.tsx); otherwise the play screen never mounts.
+  const childActive = matches.some((match) =>
+    match.routeId.startsWith("/_authenticated/duels/$duelId/"),
+  );
+  if (childActive) return <Outlet />;
   return (
     <AppPage>
       <DuelDetailPage key={duelId} />
@@ -92,9 +99,8 @@ function DuelDetailPage() {
     }
     setLoad({ status: "ready", myId, duel });
     // Win bonus: the first submitter's win is only payable when they next
-    // open the duel (see social-sync.ts) — pay it here if I won. The
-    // bonus is recorded as a real session (Item 14), so it lands in
-    // history and the league instead of only the local XP total.
+    // open the duel (see social-sync.ts) — pay it here if I won. Standing
+    // rule: +25 XP is local-only (no history entry, no league sync).
     if (duel.status === "completed" && duel.winner_id === myId) {
       if (maybeAwardDuelWinBonus({ duel, myId, recordSession })) {
         toast.success("Duel win bonus: +25 XP.");

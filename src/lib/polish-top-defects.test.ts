@@ -43,17 +43,30 @@ describe("papers stay light: Astryx text tokens pinned in paper scopes", () => {
 });
 
 describe("mobile print: no oval tabs, no viewport inflation", () => {
-  it("studio tab bar is a grid on phones, sticky index strip from sm up", () => {
+  it("studio tab bar is a grid on phones, widening from sm up", () => {
+    // The tab strip moved into the shared PrintStudioNavigation
+    // (Astra redesign, 1f31f7c): a bordered grid, never the wrapping
+    // rounded-full oval. It is no longer sticky under the shell header.
+    const layout = read("../components/print/print-studio-layout.tsx");
+    expect(layout).toContain(
+      "grid grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1.5 sm:grid-cols-3 xl:grid-cols-6",
+    );
+    expect(layout).not.toContain("rounded-full");
     const print = read("../routes/_authenticated/print.tsx");
-    expect(print).toContain("grid grid-cols-2");
-    expect(print).toContain("sticky top-[4.75rem]");
-    expect(print).toContain("sm:flex sm:flex-wrap");
+    expect(print).toContain("<PrintStudioNavigation>");
     expect(print).not.toContain(
       "flex flex-wrap gap-1.5 rounded-full border border-border bg-surface-2",
     );
   });
 
   it("every print studio grid caps its single column at minmax(0,1fr)", () => {
+    // The workspace grid now lives once in PrintStudioWorkspace;
+    // grid-cols-1 is repeat(1, minmax(0, 1fr)), so the single column
+    // still cannot be inflated by min-content on phones.
+    const layout = read("../components/print/print-studio-layout.tsx");
+    expect(layout).toContain(
+      "grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]",
+    );
     for (const rel of [
       "../routes/_authenticated/print.tsx",
       "../components/print/cheat-sheet-studio.tsx",
@@ -63,9 +76,7 @@ describe("mobile print: no oval tabs, no viewport inflation", () => {
       "../components/print/proper-exam-studio.tsx",
     ]) {
       const source = read(rel);
-      expect(source, rel).toContain(
-        "grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]",
-      );
+      expect(source, rel).toContain("<PrintStudioWorkspace>");
       expect(source, rel).not.toContain("grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]");
     }
   });
@@ -80,7 +91,10 @@ describe("chat: definite height and an h1", () => {
   it("chat route renders an h1 and a real empty state", () => {
     const chat = read("../routes/_authenticated/chat.tsx");
     expect(chat).toContain(">Chat</h1>");
-    expect(chat).toContain("Pick a chat to read it");
+    // Empty state copy after the Astra redesign: a real centred panel
+    // when nothing is selected, not a void.
+    expect(chat).toContain("Your conversations");
+    expect(chat).toContain("Open one, or message a friend to start a new one.");
   });
 });
 

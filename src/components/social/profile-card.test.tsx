@@ -53,7 +53,10 @@ describe("ProfileCard", () => {
     expect(html).toContain("#e0522e");
     expect(html).not.toContain("linear-gradient");
     expect(html).toContain("No bio yet");
-    expect(html).toContain("Offline");
+    // No status passed = presence unknown: neither Online nor Offline
+    // is fabricated.
+    expect(html).not.toContain("Online");
+    expect(html).not.toContain("Offline");
     // No activity section when nothing is genuinely known.
     expect(html).not.toContain("Current Activity");
     expect(html).not.toContain("Recent Activity");

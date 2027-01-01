@@ -30,7 +30,11 @@ export function latexHtml(source: string, display: boolean): string {
         // expansion so \rule{100000em}{...} cannot blow up layout.
         maxSize: 20,
         maxExpand: 500,
-        output: "html",
+        // htmlAndMathml (KaTeX default): the MathML layer is visually
+        // hidden by KaTeX CSS but gives screen readers real maths
+        // semantics; "html" alone reads as garbled positioned spans
+        // (accessibility audit A3).
+        output: "htmlAndMathml",
       });
     } catch {
       html = source.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

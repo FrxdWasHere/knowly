@@ -29,7 +29,6 @@ import { checkAnswer } from "@/lib/answers";
 import { shuffleQuestionChoices } from "@/lib/question-display";
 import { createId } from "@/lib/id";
 import { logActivityEvent } from "@/lib/social/activity";
-import { useKnowlyActions } from "@/store/knowly";
 import {
   advanceRoomQuestion,
   broadcastQuestion,
@@ -55,8 +54,7 @@ import {
   computeRoomResults,
   formatLiveDuration,
   hasAnsweredQuestion,
-  liveRoomXp,
-  liveRoomXpAwardKey,
+  liveRoomFinishLogKey,
   LIVE_HEARTBEAT_INTERVAL_MS,
   LIVE_QUESTION_TIME_LIMIT_MS,
 } from "./live-room-logic";
@@ -80,7 +78,6 @@ export function LiveRoom({
   const [room, setRoom] = useState<LiveRoom>(initialRoom);
   const [players, setPlayers] = useState<LiveRoomPlayer[]>([]);
   const [presentUserIds, setPresentUserIds] = useState<ReadonlySet<string>>(new Set());
-  const { recordSession } = useKnowlyActions();
 
   // Verified badges for the roster. Profiles are visible for self + friends
   // only (RLS), so a stranger in the room simply shows no badge.
@@ -301,50 +298,31 @@ export function LiveRoom({
   const leaderboardRows = buildLeaderboard(players, presentUserIds);
   const results = room.status === "finished" ? computeRoomResults(players) : [];
   const myResult = results.find((r) => r.userId === userId);
-  const myRoomXp = myResult ? liveRoomXp(myResult.correctCount) : 0;
 
-  // Item 65: a finished room pays XP like every other study mode.
-  // Each client awards its OWN player once (guarded by a per-room
-  // localStorage key, same pattern as the duel win bonus): a real
-  // quiz session, so it lands in history and the league, plus one
-  // `live_room` feed event. The sync layer skips the generic
-  // quiz-completed entry for live-room sessions, so the feed gets
-  // exactly one event. Players who answered nothing earn nothing
-  // and record nothing.
-  const roomXpAwardedRef = useRef<string | null>(null);
+  // Standing rule: live rooms award NO XP (reverses Item 65). No session
+  // is recorded for a room, so nothing lands in history/league/races.
+  // The one social trace is a `live_room` feed event with xp_earned 0,
+  // logged once per player per room (localStorage-guarded, same key as
+  // the old XP award so already-finished rooms do not re-log).
+  const roomFinishLoggedRef = useRef<string | null>(null);
   useEffect(() => {
     if (room.status !== "finished" || !myResult || myResult.answeredCount <= 0) return;
-    const key = liveRoomXpAwardKey(room.id, userId);
-    if (roomXpAwardedRef.current === key) return;
-    roomXpAwardedRef.current = key;
-    let alreadyAwarded = false;
+    const key = liveRoomFinishLogKey(room.id, userId);
+    if (roomFinishLoggedRef.current === key) return;
+    roomFinishLoggedRef.current = key;
+    let alreadyLogged = false;
     try {
-      alreadyAwarded = globalThis.localStorage?.getItem(key) !== null;
+      alreadyLogged = globalThis.localStorage?.getItem(key) !== null;
     } catch {
       return;
     }
-    if (alreadyAwarded) return;
+    if (alreadyLogged) return;
     try {
-      globalThis.localStorage?.setItem(key, "awarded");
+      globalThis.localStorage?.setItem(key, "logged");
     } catch {
-      // If the guard cannot be stored, do not award — never pay twice.
+      // If the guard cannot be stored, do not log — never double-post.
       return;
     }
-    const xp = liveRoomXp(myResult.correctCount);
-    recordSession({
-      mode: "quiz",
-      deckIds: [],
-      deckTitles: [room.deck_title],
-      answered: myResult.answeredCount,
-      correct: myResult.correctCount,
-      skipped: Math.max(0, room.question_count - myResult.answeredCount),
-      durationMs: myResult.totalTimeMs,
-      xpEarned: xp,
-      bestCombo: 0,
-      masteredIds: {},
-      conceptStats: {},
-      isLiveRoom: true,
-    });
     void logActivityEvent({
       action_type: "live_room",
       deck_title: room.deck_title,
@@ -353,9 +331,9 @@ export function LiveRoom({
         room.question_count > 0
           ? Math.round((myResult.correctCount / room.question_count) * 100)
           : 0,
-      xp_earned: xp,
+      xp_earned: 0,
     }).catch(() => {
-      // Feed logging must never break the room — the XP is already recorded.
+      // Feed logging must never break the room.
     });
     // Runs once per finished room; myResult is re-derived from the
     // player list, which only changes on finish.
@@ -474,13 +452,8 @@ export function LiveRoom({
             {myResult && (
               <p className="mt-1 text-sm text-muted-foreground">
                 You placed #{myResult.rank} with {myResult.score} points · {myResult.correctCount}{" "}
-                correct in {formatLiveDuration(myResult.totalTimeMs)}.
-                {myResult.answeredCount > 0 && (
-                  <>
-                    {" "}
-                    Room XP: <span className="font-semibold text-foreground">+{myRoomXp} XP</span>
-                  </>
-                )}
+                correct in {formatLiveDuration(myResult.totalTimeMs)}. Live rooms are for bragging
+                rights — they award no XP.
               </p>
             )}
             <ol className="mt-5 space-y-2.5">

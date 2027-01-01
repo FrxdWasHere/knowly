@@ -22,4 +22,14 @@ describe("collapsed sidebar accessible names (#117)", () => {
   it("the icon-only account link in the top bar is named", () => {
     expect(SOURCE).toContain('aria-label="Account and cloud sync"');
   });
+
+  it("renders no skip link of its own — the root route owns the single one", () => {
+    // Both shell branches (popup + full) used to add a second
+    // SkipLink with the same label/target as the root's, giving
+    // keyboard users two consecutive skip-link stops.
+    expect(SOURCE).not.toContain("<SkipLink");
+    // The focusable targets the root link jumps to stay in both branches.
+    expect(SOURCE.match(/id="main-content"/g) ?? []).toHaveLength(2);
+    expect(SOURCE.match(/tabIndex=\{-1\}/g) ?? []).toHaveLength(2);
+  });
 });

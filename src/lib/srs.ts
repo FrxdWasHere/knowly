@@ -576,6 +576,22 @@ export function capRetryGrade(grade: SrsGrade, gradedAgainThisRound: boolean): S
 }
 
 /**
+ * Reveal-before-submit cap: an answer graded after the learner has seen
+ * the answer can never earn "good"/"easy" — at best it is a shaky "hard"
+ * recall (the typed input is frozen at reveal, so a correct entry was
+ * typed unseen; choice types self-mark). Flashcards are exempt: reveal
+ * then self-mark is their intended flow. "again" passes through.
+ */
+export function capRevealedGrade(
+  grade: SrsGrade,
+  revealedBeforeSubmit: boolean,
+  type?: QuestionType,
+): SrsGrade {
+  if (!revealedBeforeSubmit || type === "flashcard") return grade;
+  return grade === "good" || grade === "easy" ? "hard" : grade;
+}
+
+/**
  * Feature 125 — amend, don't stack: recompute a card as if `previousGrade`
  * had never been applied, then apply `newGrade` to that restored state.
  *

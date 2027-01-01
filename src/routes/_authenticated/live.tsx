@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Plus, Users } from "lucide-react";
 import { AppPage } from "@/components/app-page";
@@ -54,6 +54,11 @@ const QUESTION_COUNT_OPTIONS = [
 ] as const;
 
 function RouteComponent() {
+  const matches = useMatches();
+  // R-1: the room (/live/$code) is a child route — hand over to it via
+  // <Outlet /> (see duels.tsx); otherwise rooms never mount.
+  const childActive = matches.some((match) => match.routeId.startsWith("/_authenticated/live/"));
+  if (childActive) return <Outlet />;
   return (
     <AppPage>
       <LiveHub />

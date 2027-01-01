@@ -8,8 +8,11 @@
  * Duels expire 7 days after creation (DB default); the UI worker marks
  * stale pending/active duels expired with `markDuelExpired`.
  *
- * Winner determination happens in the app, not in a trigger, so the rule
- * stays in one place (`duel-scoring.ts`) and is unit-tested there. The
+ * Winner determination is mirrored server-side by the `duels_guard`
+ * trigger (score → time → hints), which recomputes `winner_id` and —
+ * since the party-pin/score-guard migration — makes terminal duels and
+ * each side's submitted result write-once. The client guards in
+ * `submitDuelResult` are defence-in-depth, not the enforcement. The
  * two-submit race (both sides finishing at once) is handled two ways:
  * `submitDuelResult` re-reads the row before the final update when the
  * duel would otherwise stay active, and a stuck row — both scores
@@ -39,6 +42,13 @@ function toDuelResult(
   return { score, total, time_ms: timeMs, hints_used: hintsUsed };
 }
 
+/**
+ * Hard cap on duel length (CodeRabbit PR #127 #25): the challenge
+ * picker caps at this, and `createDuel` enforces it in the data layer
+ * so no caller can publish a snapshot / row for a longer duel.
+ */
+export const MAX_DUEL_QUESTIONS = 200;
+
 /** Challenge a friend to a deck. Seed both sides use for the same questions. */
 export async function createDuel(input: {
   challenged_id: string;
@@ -52,14 +62,17 @@ export async function createDuel(input: {
   if (input.challenged_id === auth.userId) {
     return socialError("unknown", "You cannot duel yourself.");
   }
-  if (input.question_count <= 0) {
+  if (!Number.isInteger(input.question_count) || input.question_count <= 0) {
     return socialError("unknown", "A duel needs at least one question.");
+  }
+  if (input.question_count > MAX_DUEL_QUESTIONS) {
+    return socialError("unknown", `A duel can have at most ${MAX_DUEL_QUESTIONS} questions.`);
   }
   // Item 78: the "challenge a friend" picker is not the enforcement —
   // the data layer checks friendship itself, mirroring the RPC-level
-  // checks `create_dm_thread` / `create_group_thread` do for chat. (The
-  // `duels` RLS policies were not verified to enforce this, so the check
-  // lives here rather than being assumed of the DB.)
+  // checks `create_dm_thread` / `create_group_thread` do for chat. The
+  // score-guard migration also enforces accepted-friendship in
+  // `duels_guard` INSERT; this check stays for a friendly error.
   const friends = await areFriends(input.challenged_id);
   if (!friends.ok) return friends;
   if (!friends.data) {
@@ -115,7 +128,9 @@ export async function repairStuckDuel(duel: Duel): Promise<SocialResult<Duel>> {
     duel.question_count,
   );
   const outcome = decideDuelWinner(challengerResult, challengedResult);
-  if (outcome === "incomplete") return { ok: true, data: duel };
+  // Only a stuck ACTIVE row is repaired; terminal rows are immutable
+  // (duels_guard rejects any update to them).
+  if (outcome === "incomplete" || duel.status !== "active") return { ok: true, data: duel };
   // `as const` keeps status a literal, so the merged row below still
   // types as a Duel (a TablesUpdate-typed patch would widen it to string).
   const patch = {
@@ -206,7 +221,33 @@ export async function submitDuelResult(
     return socialError("conflict", "This duel has expired.");
   }
 
+  // Client guards (defence-in-depth; duels_guard enforces server-side):
+  // only a participant may submit, only once, with in-bounds numbers.
+  // Previously a non-participant defaulted to the "challenged" side and
+  // a participant could rewrite their own score after seeing the
+  // opponent's — including after completion.
+  if (duel.challenger_id !== auth.userId && duel.challenged_id !== auth.userId) {
+    return socialError("forbidden", "You are not a player in this duel.");
+  }
   const side: DuelSide = duel.challenger_id === auth.userId ? "challenger" : "challenged";
+  const alreadyPlayed =
+    side === "challenger"
+      ? duel.challenger_completed_at !== null || duel.challenger_score !== null
+      : duel.challenged_completed_at !== null || duel.challenged_score !== null;
+  if (alreadyPlayed) {
+    return socialError("conflict", "You've already played this duel — your result is in.");
+  }
+  if (
+    !Number.isInteger(result.score) ||
+    result.score < 0 ||
+    result.score > duel.question_count ||
+    !Number.isFinite(result.time_ms) ||
+    result.time_ms < 0 ||
+    !Number.isInteger(result.hints_used) ||
+    result.hints_used < 0
+  ) {
+    return socialError("unknown", "That duel result is out of range and was not saved.");
+  }
   const completedAt = new Date().toISOString();
 
   // Build the result objects using the latest duel data (after potential re-read)
@@ -287,7 +328,19 @@ export async function submitDuelResult(
         }
       : { ...sidePatch, status: "active" as const };
 
-  const updated = await client.from("duels").update(patch).eq("id", duelId).select("*").single();
+  // Write-once at the query level too: the row must still be
+  // pending/active and my side must still be unplayed, so a concurrent
+  // or replayed submit matches zero rows instead of rewriting a score.
+  const myCompletedAtColumn =
+    side === "challenger" ? "challenger_completed_at" : "challenged_completed_at";
+  const updated = await client
+    .from("duels")
+    .update(patch)
+    .eq("id", duelId)
+    .in("status", ["pending", "active"])
+    .is(myCompletedAtColumn, null)
+    .select("*")
+    .single();
   const wrapped = wrapQuery(updated, "Could not save the duel result.") as SocialResult<Duel>;
   if (!wrapped.ok) return wrapped;
   // The update just wrote exactly these fields; merge them onto the

@@ -18,6 +18,7 @@ function Slider({
   disabled,
   id,
   className,
+  formatValue,
   ...props
 }: {
   value?: number[];
@@ -28,7 +29,13 @@ function Slider({
   disabled?: boolean;
   id?: string;
   className?: string;
+  /** Required: an unnamed slider announces only its number (audit A2). */
   "aria-label": string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  /** Human value text (e.g. "1.15×", "25 minutes") — Astryx maps it
+   * to aria-valuetext so SR users hear the unit, not a bare number. */
+  formatValue?: (value: number) => string;
 }) {
   return (
     <AstryxSlider
@@ -42,6 +49,9 @@ function Slider({
       isDisabled={disabled}
       onChange={(next: number) => onValueChange?.([next])}
       id={id}
+      formatValue={formatValue}
+      aria-describedby={props["aria-describedby"]}
+      aria-invalid={props["aria-invalid"]}
       containerClassName={cn("w-full", className)}
     />
   );

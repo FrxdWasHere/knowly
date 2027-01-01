@@ -9,15 +9,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * so `isDemoSocialActive()` reflects the blob alone.
  */
 import {
+  DEMO_ASSET_URLS,
   DEMO_SESSION_CHANGED_EVENT,
+  cacheDemoAssetsForOffline,
   clearDemoSocialOnRealAuthEvent,
+  demoAssetCacheName,
   exitDemoSession,
   getDemoSessionProfile,
+  isDemoNetworkGateActive,
   isDemoSessionStored,
   notifyDemoSessionChanged,
 } from "./demo-session";
 import {
   demoUpdateMyProfile,
+  hasStoredAuthSession,
   getDemoSocial,
   isDemoSocialActive,
   loadDemoSocial,
@@ -215,5 +220,104 @@ describe("clearDemoSocialOnRealAuthEvent (item 96)", () => {
     clearDemoSocialOnRealAuthEvent("SIGNED_IN");
     clearDemoSocialOnRealAuthEvent("SIGNED_OUT");
     expect(isDemoSessionStored()).toBe(false);
+  });
+});
+
+describe("demo network gate", () => {
+  it("is active with a demo dataset and no stored session", () => {
+    loadDemoSocial(seed());
+    expect(hasStoredAuthSession()).toBe(false);
+    expect(isDemoNetworkGateActive()).toBe(true);
+  });
+
+  it("a stored Supabase session disables the gate (real account wins)", () => {
+    loadDemoSocial(seed());
+    storage.setItem("sb-project-auth-token", '{"access_token":"x"}');
+    expect(hasStoredAuthSession()).toBe(true);
+    expect(isDemoNetworkGateActive()).toBe(false);
+  });
+
+  it("no demo dataset, no gate", () => {
+    expect(isDemoNetworkGateActive()).toBe(false);
+  });
+
+  it("an incoming auth callback lifts the gate so the provider initialises", () => {
+    loadDemoSocial(seed());
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      dispatchEvent,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      location: { pathname: "/auth/callback", search: "?code=abc", hash: "" },
+    });
+    expect(isDemoNetworkGateActive()).toBe(false);
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      dispatchEvent,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      location: { pathname: "/auth/reset-password", search: "", hash: "#type=recovery" },
+    });
+    expect(isDemoNetworkGateActive()).toBe(false);
+    // Ordinary demo browsing stays gated / network-free.
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      dispatchEvent,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      location: { pathname: "/dashboard", search: "", hash: "" },
+    });
+    expect(isDemoNetworkGateActive()).toBe(true);
+  });
+});
+
+describe("cacheDemoAssetsForOffline (#28)", () => {
+  const okResponse = () => ({ ok: true }) as unknown as Response;
+
+  function stubCaches(put: (url: string, response: Response) => Promise<void>) {
+    const open = vi.fn(async (_name: string) => ({ put }));
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      dispatchEvent,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      caches: { open },
+    });
+    return open;
+  }
+
+  it("writes both demo JSON responses into the SW static cache from the page", async () => {
+    const put = vi.fn(async (_url: string, _response: Response) => {});
+    const open = stubCaches(put);
+    const responses = [okResponse(), okResponse()];
+    await expect(cacheDemoAssetsForOffline(responses)).resolves.toBe(true);
+    // Same cache the service worker serves cache-first; "dev" here
+    // because the version define is absent under vitest.
+    expect(open).toHaveBeenCalledWith(demoAssetCacheName());
+    expect(demoAssetCacheName()).toBe("knowly-static-dev");
+    expect(put.mock.calls.map(([url]) => url)).toEqual([...DEMO_ASSET_URLS]);
+    expect(put.mock.calls.map(([, response]) => response)).toEqual(responses);
+  });
+
+  it("is a best-effort no-op without Cache Storage", async () => {
+    // beforeEach window stub has no `caches`.
+    await expect(cacheDemoAssetsForOffline([okResponse(), okResponse()])).resolves.toBe(false);
+  });
+
+  it("reports failure but still attempts the other asset when one write rejects", async () => {
+    const put = vi.fn(async (url: string) => {
+      if (url === "/sample-profile.json") throw new Error("quota");
+    });
+    stubCaches(put);
+    await expect(cacheDemoAssetsForOffline([okResponse(), okResponse()])).resolves.toBe(false);
+    expect(put).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not cache a non-ok or missing response", async () => {
+    const put = vi.fn(async (_url: string, _response: Response) => {});
+    stubCaches(put);
+    const notOk = { ok: false } as unknown as Response;
+    await expect(cacheDemoAssetsForOffline([notOk, undefined])).resolves.toBe(false);
+    expect(put).not.toHaveBeenCalled();
   });
 });

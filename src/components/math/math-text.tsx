@@ -1,4 +1,4 @@
-import { Fragment, lazy, memo, Suspense, useMemo, useRef } from "react";
+import { Fragment, lazy, memo, Suspense, useMemo, useRef, useState } from "react";
 import { MATH_SYMBOLS, splitMath } from "@/lib/math";
 import { cn } from "@/lib/utils";
 
@@ -92,16 +92,46 @@ export function MathKeypad({
   className?: string;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
+  // Roving tabindex (audit A10): the keypad is ONE tab stop — arrows
+  // move between symbols, Enter/Space inserts — instead of tabIndex={-1}
+  // on every button, which made keypad-only symbols (fraction/root
+  // templates) unreachable by keyboard.
+  const [activeIndex, setActiveIndex] = useState(0);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const moveFocus = (next: number) => {
+    const wrapped = (next + MATH_SYMBOLS.length) % MATH_SYMBOLS.length;
+    setActiveIndex(wrapped);
+    buttonRefs.current[wrapped]?.focus();
+  };
   return (
     <div ref={gridRef} className={cn("space-y-1.5", className)}>
       <p className="text-[11px] text-muted-foreground">Tap to add a symbol to your answer:</p>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Math symbols">
-        {MATH_SYMBOLS.map((symbol) => (
+        {MATH_SYMBOLS.map((symbol, i) => (
           <button
             key={symbol.name}
+            ref={(el) => {
+              buttonRefs.current[i] = el;
+            }}
             type="button"
-            tabIndex={-1}
+            tabIndex={i === activeIndex ? 0 : -1}
             aria-label={symbol.name}
+            onFocus={() => setActiveIndex(i)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                e.preventDefault();
+                moveFocus(i + 1);
+              } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                e.preventDefault();
+                moveFocus(i - 1);
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                moveFocus(0);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                moveFocus(MATH_SYMBOLS.length - 1);
+              }
+            }}
             onClick={(e) => {
               e.preventDefault();
               insertAtCaret(target.current, symbol.insert, onValue);

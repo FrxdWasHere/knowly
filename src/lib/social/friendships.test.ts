@@ -261,7 +261,14 @@ describe("sendFriendRequest — declined revival (Item 12)", () => {
     if (result.ok) expect(result.data.status).toBe("pending");
     expect(builders).toHaveLength(2);
     expect(hasCall(builders[0], "maybeSingle")).toBe(true);
-    expect(hasCall(builders[1], "update", { status: "pending" })).toBe(true);
+    // Party-pin: revive re-states exactly me -> the person asked.
+    expect(
+      hasCall(builders[1], "update", {
+        status: "pending",
+        requester_id: "user-a",
+        addressee_id: "user-b",
+      }),
+    ).toBe(true);
     expect(hasCall(builders[1], "eq", "id", "f-1")).toBe(true);
     expect(hasCall(builders[1], "eq", "status", "declined")).toBe(true);
     // No insert: the pair slot was reused, not re-created.
