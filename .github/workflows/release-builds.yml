@@ -39,8 +39,14 @@
 #   runs are the real test; the best-effort launch smoke steps are the
 #   most likely things to need adjustment. The .dmg / .apk existing at
 #   all is the hard check.
-# - No Supabase secrets are needed: the app builds and runs without keys
-#   (the Account screen shows "not configured" at runtime instead).
+# - Supabase public client config (URL + publishable key) is baked in
+#   from the SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY Actions variables
+#   so online sign-in works in shipped builds. These are public client
+#   values, never the service-role key. Without them the Account
+#   screen shows "not configured" at runtime.
+# - macOS Electron job: bundled-Chromium shell (electron/) for Macs
+#   whose WKWebView is too old to render Knowly correctly (Monterey).
+#   Electron is pinned to 43.x, the last line supporting macOS 12.
 
 name: Release builds (macOS + Android)
 
@@ -96,6 +102,9 @@ jobs:
         run: npm ci
 
       - name: Tauri build (macOS, universal)
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: npm run desktop:build -- --target universal-apple-darwin
         # Universal (report item 147): the runner is Apple Silicon, so
         # the explicit target is what adds the x86_64 slice Intel Macs
@@ -140,6 +149,87 @@ jobs:
           name: knowly-macos-${{ github.sha }}
           path: |
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  macos-electron:
+    name: macOS Electron (.dmg, universal)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          # No npm cache in release builds (cache-poisoning reasoning
+          # in the macos job above).
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Same static SPA the Tauri shell serves; Electron serves it
+      # over its knowly-app:// protocol (electron/main.cjs).
+      - name: Static web build (SPA mode, sign-in configured)
+        env:
+          KNOWLY_TAURI_SPA: "1"
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: npm run build
+
+      - name: Verify sign-in config baked in (counts only)
+        run: |
+          set -euo pipefail
+          host_hits=$(grep -r -o "supabase\.co" dist/client/assets | wc -l | tr -d ' ')
+          key_hits=$(grep -r -o "sb_publishable_" dist/client/assets | wc -l | tr -d ' ')
+          echo "supabase host mentions: $host_hits, publishable-key prefixes: $key_hits"
+          if [ "$host_hits" -eq 0 ] || [ "$key_hits" -eq 0 ]; then
+            echo "SIGN-IN CONFIG MISSING from bundle — check Actions variables"
+            exit 1
+          fi
+
+      # Electron 43.x pin: last line running on macOS 12 Monterey
+      # (44+ requires macOS 13). Universal = Intel + Apple Silicon.
+      - name: Electron build (macOS, universal DMG)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --mac dmg --universal --publish never
+
+      - name: List bundles
+        shell: bash
+        run: ls -la dist/*.dmg
+
+      - name: Smoke test — mount DMG + launch (best-effort)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg=$(ls dist/*.dmg | head -n 1)
+          echo "Mounting $dmg"
+          hdiutil attach "$dmg" -nobrowse -quiet
+          trap 'hdiutil detach /Volumes/Knowly* -quiet 2>/dev/null || true; pkill -f "Knowly.app" 2>/dev/null || true' EXIT
+          app=$(find /Volumes -maxdepth 2 -name "Knowly.app" -print -quit)
+          if [ -z "$app" ]; then echo "No Knowly.app in mounted DMG"; exit 1; fi
+          echo "Architectures: $(lipo -archs "$app/Contents/MacOS/Knowly")"
+          echo "Minimum macOS: $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+          open "$app"
+          sleep 20
+          if ! pgrep -f "Knowly.app" >/dev/null; then
+            echo "SMOKE FAILED — app did not stay alive after launch"
+            exit 1
+          fi
+          echo "SMOKE OK — app launched and stayed alive for 20s"
+
+      - name: Upload Electron macOS artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: knowly-macos-electron-${{ github.sha }}
+          path: |
+            dist/*.dmg
           if-no-files-found: error
           retention-days: 30
 
@@ -272,7 +362,7 @@ jobs:
 
   release:
     name: release
-    needs: [macos, android]
+    needs: [macos, macos-electron, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
