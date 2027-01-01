@@ -110,3 +110,45 @@ export function mergeDecks(decks: Deck[], options: MergeDecksOptions): Deck {
     notes,
   };
 }
+
+export interface MergeImpact {
+  deckCount: number;
+  /** Cards across all source decks, counting shared ids once per deck. */
+  sourceCards: number;
+  /** Cards the merged deck will hold (shared ids de-duplicated). */
+  mergedCards: number;
+  /** Duplicate copies removed by the de-duplication. */
+  duplicatesRemoved: number;
+  masteredKept: number;
+  bookmarksKept: number;
+  suspendedKept: number;
+  notesKept: number;
+}
+
+/** What a merge will do, computed before anything is changed. */
+export function mergeImpact(decks: Deck[]): MergeImpact {
+  const ids = new Set<string>();
+  let sourceCards = 0;
+  for (const deck of decks) {
+    sourceCards += deck.questions.length;
+    for (const q of deck.questions) ids.add(q.id);
+  }
+  const keptCount = (lists: (string[] | undefined)[]) =>
+    new Set(lists.flatMap((list) => list ?? []).filter((id) => ids.has(id))).size;
+  return {
+    deckCount: decks.length,
+    sourceCards,
+    mergedCards: ids.size,
+    duplicatesRemoved: sourceCards - ids.size,
+    masteredKept: keptCount(decks.map((d) => d.masteredIds)),
+    bookmarksKept: keptCount(decks.map((d) => d.bookmarks)),
+    suspendedKept: keptCount(decks.map((d) => d.suspended)),
+    notesKept: new Set(
+      decks.flatMap((d) =>
+        Object.entries(d.notes ?? {})
+          .filter(([id, note]) => ids.has(id) && typeof note === "string")
+          .map(([id]) => id),
+      ),
+    ).size,
+  };
+}

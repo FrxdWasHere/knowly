@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { achievementIcon } from "@/components/achievement-icon";
 import { ACHIEVEMENTS } from "@/lib/gamification";
+import { achievementProgress } from "@/lib/progress-report";
 import { useKnowly } from "@/store/knowly";
 import { cn } from "@/lib/utils";
 
@@ -34,25 +35,25 @@ export const Route = createFileRoute("/_authenticated/achievements")({
 
 function AchievementsPage() {
   const { state } = useKnowly();
-  const unlocked = state.progress.unlockedAchievements;
+  // De-duplicated, known ids only: stale/duplicate stored ids must not
+  // push completion past 100% or the locked count below zero.
+  const progress = achievementProgress(
+    state.progress.unlockedAchievements,
+    ACHIEVEMENTS.map((a) => a.id),
+  );
+  const unlocked = progress.unlockedIds;
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
   const visible = ACHIEVEMENTS.filter((a) =>
-    filter === "all"
-      ? true
-      : filter === "unlocked"
-        ? unlocked.includes(a.id)
-        : !unlocked.includes(a.id),
+    filter === "all" ? true : filter === "unlocked" ? unlocked.has(a.id) : !unlocked.has(a.id),
   );
-  const percent = ACHIEVEMENTS.length
-    ? Math.round((unlocked.length / ACHIEVEMENTS.length) * 100)
-    : 0;
+  const percent = progress.percent;
 
   return (
     <div>
       <PageHeader
         eyebrow="Social"
         title="Achievements"
-        description={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked.`}
+        description={`${progress.unlockedCount} of ${progress.total} unlocked.`}
         action={
           <Badge variant="secondary" className="gap-1.5">
             <Trophy className="size-3.5" aria-hidden />
@@ -66,9 +67,9 @@ function AchievementsPage() {
         role="progressbar"
         aria-label="Achievements unlocked"
         aria-valuemin={0}
-        aria-valuemax={ACHIEVEMENTS.length}
-        aria-valuenow={unlocked.length}
-        aria-valuetext={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked`}
+        aria-valuemax={progress.total}
+        aria-valuenow={progress.unlockedCount}
+        aria-valuetext={`${progress.unlockedCount} of ${progress.total} unlocked`}
       >
         <div
           className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
@@ -83,8 +84,8 @@ function AchievementsPage() {
         {(
           [
             ["all", `All (${ACHIEVEMENTS.length})`],
-            ["unlocked", `Unlocked (${unlocked.length})`],
-            ["locked", `Locked (${ACHIEVEMENTS.length - unlocked.length})`],
+            ["unlocked", `Unlocked (${progress.unlockedCount})`],
+            ["locked", `Locked (${progress.lockedCount})`],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -127,7 +128,7 @@ function AchievementsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {visible.map((a) => {
-            const has = unlocked.includes(a.id);
+            const has = unlocked.has(a.id);
             return (
               <article
                 key={a.id}

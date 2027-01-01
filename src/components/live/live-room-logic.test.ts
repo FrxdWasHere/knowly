@@ -18,8 +18,7 @@ import {
   liveRoomEligibleQuestions,
   liveRoomJoinUrl,
   liveRoomSessionKey,
-  liveRoomXp,
-  liveRoomXpAwardKey,
+  liveRoomFinishLogKey,
   selectRoomQuestions,
 } from "./live-room-logic";
 
@@ -239,18 +238,12 @@ describe("formatLiveDuration", () => {
   });
 });
 
-describe("liveRoomXp (Item 65)", () => {
-  it("pays the solo base rate per correct answer: 10 XP", () => {
-    expect(liveRoomXp(0)).toBe(0);
-    expect(liveRoomXp(1)).toBe(10);
-    expect(liveRoomXp(7)).toBe(70);
-  });
-  it("never goes negative", () => {
-    expect(liveRoomXp(-3)).toBe(0);
-  });
-  it("keys the once-per-room award guard by room and player", () => {
-    expect(liveRoomXpAwardKey("room-1", "user-a")).toBe("knowly:live-room-xp:room-1:user-a");
-    expect(liveRoomXpAwardKey("room-1", "user-b")).not.toBe(liveRoomXpAwardKey("room-1", "user-a"));
+describe("liveRoomFinishLogKey (live rooms award no XP)", () => {
+  it("is per room and per player, keeping the historical key value", () => {
+    expect(liveRoomFinishLogKey("room-1", "user-a")).toBe("knowly:live-room-xp:room-1:user-a");
+    expect(liveRoomFinishLogKey("room-1", "user-b")).not.toBe(
+      liveRoomFinishLogKey("room-1", "user-a"),
+    );
   });
 });
 

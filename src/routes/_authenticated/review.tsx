@@ -12,7 +12,7 @@ import { InteractiveQuestion } from "@/components/questions/interactive-question
 import { QuestionRationales } from "@/components/questions/question-rationales";
 import { MathKeypad, MathText } from "@/components/math/math-text";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleInteractiveDisplay } from "@/lib/question-display";
 import {
   isUnknownReviewDeck,
   reviewEmptyStateMessage,
@@ -167,7 +167,7 @@ function ReviewSession() {
   // here is self-graded (Again/Hard/Good/Easy), so nothing grades off the
   // option order; the reveal highlight compares option text.
   const displayQuestion = useMemo(
-    () => (item?.question ? shuffleQuestionChoices(item.question) : undefined),
+    () => (item?.question ? shuffleInteractiveDisplay(item.question) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [item?.question?.id, index, round],
   );

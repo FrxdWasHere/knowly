@@ -52,6 +52,16 @@ function notifyNotesChanged(): void {
 function getDb() {
   if (!dbPromise) {
     dbPromise = openDB<NotesDB>(DB_NAME, DB_VERSION, {
+      // Another tab upgrading must not hang behind this connection, and
+      // a failed open must not be cached forever (every later call
+      // rethrowing the same rejection until reload).
+      blocking() {
+        void dbPromise?.then((db) => db.close()).catch(() => {});
+        dbPromise = null;
+      },
+      terminated() {
+        dbPromise = null;
+      },
       upgrade(db) {
         const notebooks = db.createObjectStore("notebooks", { keyPath: "id" });
         notebooks.createIndex("by-updated", "updatedAt");
@@ -59,9 +69,21 @@ function getDb() {
         const pages = db.createObjectStore("pages", { keyPath: "id" });
         pages.createIndex("by-notebook", "notebookId");
       },
+    }).catch((error: unknown) => {
+      dbPromise = null;
+      throw error;
     });
   }
   return dbPromise;
+}
+
+export class NotesUnavailableError extends Error {
+  constructor() {
+    super(
+      "Notebooks could not be read on this device (local database unavailable), so sync was paused instead of uploading an incomplete copy.",
+    );
+    this.name = "NotesUnavailableError";
+  }
 }
 
 const available = () => typeof window !== "undefined" && typeof indexedDB !== "undefined";
@@ -79,7 +101,9 @@ export async function getNotebook(id: string): Promise<NotebookMeta | undefined>
 }
 
 export async function putNotebook(notebook: NotebookMeta, retries = 3): Promise<void> {
-  if (!available()) return;
+  // Fail closed: a silent no-op made the editor believe a notebook was
+  // saved when nothing was written.
+  if (!available()) throw new NotesUnavailableError();
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       await (await getDb()).put("notebooks", notebook);
@@ -119,7 +143,7 @@ export async function getPage(id: string): Promise<NotePage | undefined> {
 }
 
 export async function putPage(page: NotePage, retries = 3): Promise<void> {
-  if (!available()) return;
+  if (!available()) throw new NotesUnavailableError();
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       await (await getDb()).put("pages", page);
@@ -139,9 +163,14 @@ export async function deletePage(id: string): Promise<void> {
   notifyNotesChanged();
 }
 
-/** Reads every notebook and page, for the account snapshot. */
+/**
+ * Reads every notebook and page, for the account snapshot.
+ * Fail closed when IndexedDB is unavailable: returning an empty backup
+ * let a transient local failure CAS-push that emptiness over the cloud
+ * copy's notebooks. Callers must abort the push/backup instead.
+ */
 export async function exportAllNotes(): Promise<NotesBackup> {
-  if (!available()) return { notebooks: [], pages: [] };
+  if (!available()) throw new NotesUnavailableError();
   const db = await getDb();
   const [notebooks, pages] = await Promise.all([db.getAll("notebooks"), db.getAll("pages")]);
   return { notebooks, pages };
@@ -149,13 +178,38 @@ export async function exportAllNotes(): Promise<NotesBackup> {
 
 /** Replaces every local notebook and page with the given snapshot. */
 export async function replaceAllNotes(backup: NotesBackup): Promise<void> {
-  if (!available()) return;
+  // Fail closed: silently skipping the replace let a snapshot apply
+  // report success (and mark synced) with the old notebooks still live.
+  if (!available()) throw new NotesUnavailableError();
   const db = await getDb();
   const tx = db.transaction(["notebooks", "pages"], "readwrite");
   await Promise.all([tx.objectStore("notebooks").clear(), tx.objectStore("pages").clear()]);
   for (const notebook of backup.notebooks) await tx.objectStore("notebooks").put(notebook);
   for (const page of backup.pages) await tx.objectStore("pages").put(page);
   await tx.done;
+  notifyNotesChanged();
+}
+
+/**
+ * Erase-everywhere: empties both notebook stores and verifies by
+ * re-reading, so a success report never leaves notebooks behind for
+ * the next cloud capture to re-upload into the erased cloud copy.
+ * With no IndexedDB there is nowhere notebooks could be stored, so
+ * that case is already empty rather than an error.
+ */
+export async function clearAllNotes(): Promise<void> {
+  if (!available()) return;
+  const db = await getDb();
+  const tx = db.transaction(["notebooks", "pages"], "readwrite");
+  await Promise.all([
+    tx.objectStore("notebooks").clear(),
+    tx.objectStore("pages").clear(),
+    tx.done,
+  ]);
+  const [notebooks, pages] = await Promise.all([db.getAll("notebooks"), db.getAll("pages")]);
+  if (notebooks.length > 0 || pages.length > 0) {
+    throw new Error("Notebooks could not be erased from this device.");
+  }
   notifyNotesChanged();
 }
 

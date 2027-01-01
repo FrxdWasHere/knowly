@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { useKnowlyActions } from "@/store/knowly";
 import { stemFlagsForSubject } from "@/lib/defaults";
+import { clampForgeNumber, parseEstimatedMinutes } from "@/lib/forge-base";
 import type { Module } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/modules/forge")({
@@ -28,6 +29,11 @@ export const Route = createFileRoute("/_authenticated/modules/forge")({
     </AppPage>
   ),
 });
+
+// Re-exported for existing importers/tests; the implementation lives
+// in forge-base so the Module Prompter shares it without importing
+// this route module.
+export { parseEstimatedMinutes };
 
 function ModuleForge() {
   const { addModule } = useKnowlyActions();
@@ -65,8 +71,8 @@ function ModuleForge() {
       ],
       questions: [],
       linkedDeckIds: [],
-      estimatedMinutes: Number(minutes) || 15,
-      difficulty: Number(difficulty) as 1 | 2 | 3,
+      estimatedMinutes: parseEstimatedMinutes(minutes),
+      difficulty: clampForgeNumber(Number(difficulty), 1, 3, 2) as 1 | 2 | 3,
       createdAt: now,
       updatedAt: now,
     };
@@ -122,7 +128,14 @@ function ModuleForge() {
           </div>
           <div className="space-y-1.5">
             <Label>Estimated minutes</Label>
-            <Input type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+            <Input
+              type="number"
+              min={1}
+              max={600}
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+              onBlur={(e) => setMinutes(String(parseEstimatedMinutes(e.target.value)))}
+            />
           </div>
         </div>
         <div className="space-y-1.5">

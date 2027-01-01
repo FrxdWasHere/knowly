@@ -1586,6 +1586,7 @@ function ChatPage() {
             </div>
 
             <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2">
+              <h1 className="sr-only">Chat</h1>
               <h2 className="eyebrow">Direct Messages</h2>
               <button
                 type="button"

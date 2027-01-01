@@ -72,12 +72,9 @@ export function anchorProfilePopover(clientX: number, clientY: number): ProfileP
 function PopoverCard({
   profile,
   fallbackName,
-  isSelf,
 }: {
   profile: SocialProfile | null;
   fallbackName: string;
-  /** The card belongs to the viewer: they are online by definition. */
-  isSelf: boolean;
 }) {
   const avatarUrl = useAvatarUrl(profile?.avatar_image);
   if (!profile) {
@@ -104,9 +101,9 @@ function PopoverCard({
       </article>
     );
   }
-  return (
-    <ProfileCard profile={profile} avatarUrl={avatarUrl} status={isSelf ? "online" : "offline"} />
-  );
+  // No status: signed-in/self is not presence, and we have no real
+  // presence signal for the viewed user here — omit, don't fabricate.
+  return <ProfileCard profile={profile} avatarUrl={avatarUrl} />;
 }
 
 export function ProfilePopover({
@@ -267,7 +264,7 @@ export function ProfilePopover({
           </div>
         ) : (
           <>
-            <PopoverCard profile={profile} fallbackName={fallbackName} isSelf={isSelf} />
+            <PopoverCard profile={profile} fallbackName={fallbackName} />
             <div className="panel mt-2.5 flex gap-2 p-2.5">
               {isSelf ? (
                 <Button asChild className="flex-1">

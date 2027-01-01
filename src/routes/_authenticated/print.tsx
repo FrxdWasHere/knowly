@@ -81,6 +81,7 @@ import { examStats, type Exam } from "@/lib/exams";
 import {
   ALL_DIFFICULTIES,
   ALL_TYPES,
+  applyQuestionEdit,
   defaultExamOptions,
   selectQuestions,
   EXAM_THEMES,
@@ -636,7 +637,10 @@ function PrintExamPage() {
   const [types, setTypes] = useState<QuestionType[]>(ALL_TYPES);
   const [difficulties, setDifficulties] = useState<Difficulty[]>(ALL_DIFFICULTIES);
   const [count, setCount] = useState(fromPaper ? fromPaper.questions.length : 20);
-  const [shuffle, setShuffle] = useState(false);
+  // Answers shuffled everywhere, print included: question order shuffles by
+  // default, and ExamPaper always seeded-shuffles each question's options /
+  // matching lists (shuffleQuestionDisplay) with the key by answer text.
+  const [shuffle, setShuffle] = useState(true);
   const [nonce, setNonce] = useState(0);
   const [options, setOptions] = useState<ExamOptions>(() => ({
     ...defaultExamOptions(),
@@ -718,15 +722,9 @@ function PrintExamPage() {
         .filter((q) => !edits[q.id]?.removed)
         .map((q) => {
           const e = edits[q.id];
-          if (!e) return q;
-          let answer = q.answer;
-          const opts = q.options?.map((o, i) => {
-            const next = e.options?.[i];
-            if (next === undefined) return o;
-            if (o === q.answer) answer = next; // keep the answer key in step
-            return next;
-          });
-          return { ...q, question: e.question ?? q.question, options: opts, answer };
+          // applyQuestionEdit remaps correctOptions too — a multiple-select
+          // key must follow the edited option text onto the printed paper.
+          return e ? applyQuestionEdit(q, e) : q;
         }),
     [questions, edits],
   );
@@ -1235,7 +1233,13 @@ function PrintExamPage() {
             </div>
 
             <div className="flex items-center justify-between">
-              <Label className="text-xs">Shuffle questions</Label>
+              <div>
+                <Label className="text-xs">Shuffle questions</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Answer options and matching lists always print shuffled; the key follows the
+                  answer text.
+                </p>
+              </div>
               <div className="flex items-center gap-2">
                 {shuffle && (
                   <Button size="sm" variant="ghost" onClick={() => setNonce((n) => n + 1)}>
@@ -1557,7 +1561,7 @@ function PrintExamPage() {
               <div className="space-y-2">
                 <Label className="text-xs">Answer lines: {options.answerLines}</Label>
                 <Slider
-                  aria-label="Points per question"
+                  aria-label="Answer lines"
                   className="mt-3"
                   min={1}
                   max={8}

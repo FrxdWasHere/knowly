@@ -59,6 +59,10 @@ export function Field({
         "aria-invalid": error ? true : undefined,
         "aria-required": required ? true : undefined,
       })}
+      {/* Error and hint both render: aria-describedby references both
+          ids, so hiding the hint while an error shows would leave a
+          dangling reference and drop the guidance exactly when the
+          user needs it. */}
       {error ? (
         <p
           id={errorId}
@@ -68,7 +72,8 @@ export function Field({
           <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           {error}
         </p>
-      ) : hint ? (
+      ) : null}
+      {hint ? (
         <p id={hintId} className="text-[13px] leading-5 text-muted-foreground">
           {hint}
         </p>

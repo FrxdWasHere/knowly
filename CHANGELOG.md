@@ -2,6 +2,40 @@
 
 All notable changes to Knowly are documented here. Knowly is local-first with optional account sync.
 
+## [Unreleased]
+
+> Route 10×10 initiative (29–30 Dec 2026) — **in progress, not released.**
+> Per-route QoL/expansion counts, bug-fix list, and test results are TBD by
+> the integrator in [`docs/route-10x10-initiative.md`](docs/route-10x10-initiative.md);
+> nothing below claims route coverage. The integrator replaces this note
+> with evidenced entries (and the version/date Fred chooses) before release.
+
+### Security
+
+- GitHub Actions hardening: every action pinned to a full commit SHA
+  (including the previously floating Rust toolchain), least-privilege
+  workflow permissions, checkout credentials no longer persisted through
+  dependency installation, and release builds no longer restore caches that
+  ordinary CI runs can write. CI also fails if a secret-shaped `VITE_*`
+  variable name appears, since `VITE_*` values ship in the client bundle.
+
+### Changed
+
+- `THIRD-PARTY-NOTICES.md` corrected against the lockfile: all 45 direct
+  runtime dependencies with resolved versions and licenses (3 missing and
+  2 stale entries fixed). Cargo/Gradle/transitive inventories are still
+  outstanding and are stated as gaps in the file.
+- Supabase baseline procedure documented (`supabase/baseline/README.md`,
+  `docs/supabase-baseline-prep.md`): owner-run private dump, dump-diff
+  against the scaffold, scratch-database verification, and archiving the
+  loose SQL. No baseline DDL was invented and no live database was touched;
+  the live schema still cannot be rebuilt from this repo alone.
+
+### Migrations / action required
+
+- None from the docs/CI workstream. Any migration shipped by the initiative
+  is listed here by the integrator with its apply order before release.
+
 ## 6.0.0 — 2026-12-21 — The Overhaul Release
 
 - Proper Exams: simulated clickable paper, printable in every doc theme, 20 new question types across the app (29 total).

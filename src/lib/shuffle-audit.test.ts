@@ -128,7 +128,10 @@ describe("shuffle audit — surfaces already shuffled (no change)", () => {
       "../components/arena/deck-arena.tsx",
       "../components/live/live-room.tsx",
     ]) {
-      expect(read(relative)).toContain("shuffleQuestionChoices");
+      // shuffleInteractiveDisplay is the superset used by study/course quiz
+      // (also shuffles tier-2/part options; matching stays canonical for
+      // the widget, which shuffles both banks itself).
+      expect(read(relative)).toMatch(/shuffleQuestionChoices|shuffleInteractiveDisplay/);
     }
   });
 

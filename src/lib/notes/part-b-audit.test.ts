@@ -304,9 +304,10 @@ describe("normalizeImportedBundle — round-trip fidelity", () => {
     ).toBeNull();
   });
 
-  it("importNotebookBundle returns the built notebook (no IndexedDB in node)", async () => {
-    const imported = await importNotebookBundle(JSON.stringify(bundle));
-    expect(imported?.title).toBe("Chemistry (imported)");
+  it("importNotebookBundle fails visibly when IndexedDB is unavailable (no silent unsaved import)", async () => {
+    await expect(importNotebookBundle(JSON.stringify(bundle))).rejects.toThrow(
+      /local database unavailable/,
+    );
   });
 });
 

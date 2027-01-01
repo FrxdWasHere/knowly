@@ -145,15 +145,23 @@ describe("hand-rolled overlays carry the focus contract", () => {
   });
 
   it("hover-revealed controls are visible on touch and unclickable while hidden", () => {
+    // Dashboard widget controls now render always-visible (editing mode
+    // only, no opacity-0 hover reveal at all), which is stronger than
+    // the hover:none reveal they used to need.
     for (const path of [
       "../routes/_authenticated/dashboard.tsx",
       "../components/social/dashboard-social.tsx",
-      "../components/social/chat-view.tsx",
     ]) {
       const src = read(path);
-      expect(src, path).toContain("[@media(hover:none)]:opacity-100");
-      expect(src, path).toContain("pointer-events-none");
+      expect(src, path).not.toContain("opacity-0");
+      expect(src, path).not.toContain("group-hover:opacity");
     }
+    // Chat message actions still hover-reveal, so they keep the
+    // touch-visible + unclickable-while-hidden contract.
+    const chatView = read("../components/social/chat-view.tsx");
+    expect(chatView).toContain("[@media(hover:none)]:opacity-100");
+    expect(chatView).toContain("md:pointer-events-none md:opacity-0");
+    expect(chatView).toContain("md:group-hover:pointer-events-auto");
   });
 
   it("previously unlabelled selects have accessible names", () => {

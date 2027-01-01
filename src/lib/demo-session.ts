@@ -18,7 +18,12 @@
  * over the demo dataset (the social guards already enforce that), and
  * the demo blob is never uploaded anywhere.
  */
-import { clearDemoSocial, getDemoSocial, hasDemoSocial } from "./social/demo-social";
+import {
+  clearDemoSocial,
+  getDemoSocial,
+  hasDemoSocial,
+  hasStoredAuthSession,
+} from "./social/demo-social";
 import type { SocialProfile } from "./social/types";
 
 /** Fired on `window` whenever the demo session starts or ends in this tab. */
@@ -35,9 +40,104 @@ export function isDemoSessionStored(): boolean {
   return hasDemoSocial();
 }
 
+/**
+ * Demo network gate: a stored demo dataset with no stored Supabase
+ * session must not connect to the internet at all. While this holds,
+ * the auth layer skips Supabase init entirely (no getSession, no
+ * onAuthStateChange, no token refresh) and social guards answer
+ * synchronously from localStorage. A stored session (even expired)
+ * disables the gate: the real account takes precedence and the demo
+ * blob is cleared on the resulting auth event. Residual network the
+ * gate does not cover: the app shell itself (service-worker update
+ * checks / idle fill, navigation) and surfaces with no demo mirror
+ * (public library, live rooms) — those keep their graceful-offline
+ * behaviour.
+ */
+/**
+ * True when this page load is an explicit authentication callback: a
+ * confirmation / password-reset link (PKCE `?code=`, or implicit-flow
+ * tokens in the fragment) landing on the callback routes. The demo
+ * gate must let these through — the auth provider has to initialise
+ * and subscribe, or the callback pages never receive the `user` they
+ * require and the link dead-ends in demo mode. Ordinary demo browsing
+ * (no callback markers) stays network-free.
+ */
+export function hasIncomingAuthCallback(): boolean {
+  if (typeof window === "undefined" || !window.location) return false;
+  const { pathname, search, hash } = window.location;
+  if (/(^|\/)auth\/(callback|reset-password)\/?$/.test(pathname ?? "")) return true;
+  const params = new URLSearchParams(
+    `${(search ?? "").replace(/^\?/, "")}&${(hash ?? "").replace(/^#/, "")}`,
+  );
+  if (params.has("code") || params.has("access_token") || params.has("refresh_token")) return true;
+  const type = params.get("type");
+  return type === "recovery" || type === "signup" || type === "magiclink" || type === "invite";
+}
+
+export function isDemoNetworkGateActive(): boolean {
+  return hasDemoSocial() && !hasStoredAuthSession() && !hasIncomingAuthCallback();
+}
+
 /** The demo user's profile (Alex Rivera), or null when no demo dataset is stored. */
 export function getDemoSessionProfile(): SocialProfile | null {
   return getDemoSocial()?.me ?? null;
+}
+
+/**
+ * The two demo JSON assets, in entry-fetch order. They are excluded
+ * from service-worker install precache and idle fill (public/sw.js
+ * DEMO_ASSETS) so non-demo visitors never pay the ~2.79 MB gzip
+ * download or quota.
+ */
+export const DEMO_ASSET_URLS = ["/sample-profile.json", "/sample-social.json"] as const;
+
+/**
+ * The service worker's static cache name for this build
+ * (`knowly-static-<version>` in public/sw.js, registered as
+ * `/sw.js?v=<version>` in __root.tsx — same version define).
+ */
+export function demoAssetCacheName(): string {
+  const version =
+    typeof __KNOWLY_VERSION__ !== "undefined" && __KNOWLY_VERSION__ ? __KNOWLY_VERSION__ : "dev";
+  return `knowly-static-${version}`;
+}
+
+/**
+ * Explicitly cache the demo JSON responses after a successful demo
+ * entry, so a later demo entry works offline (CodeRabbit PR #127
+ * #28). The service worker's fetch handler runtime-caches these
+ * assets, but only once it controls the page — a first demo entry
+ * that precedes SW control bypassed it entirely and left nothing
+ * cached for offline re-entry. Writing through the page's Cache
+ * Storage API works either way, into the same static cache the SW
+ * serves cache-first (and keeps across activation for this
+ * version). If entry precedes SW install altogether, install later
+ * opens this same cache and adds the shell alongside.
+ *
+ * `responses` are the entry fetch's responses (cloned before their
+ * bodies were parsed), paired with DEMO_ASSET_URLS by index; they
+ * are consumed by the cache write. No network is touched here, so
+ * demo network-gate semantics are unchanged. Best-effort: returns
+ * false instead of throwing when Cache Storage is unavailable or a
+ * write fails (quota), and never blocks a successful entry.
+ */
+export async function cacheDemoAssetsForOffline(
+  responses: readonly (Response | null | undefined)[],
+): Promise<boolean> {
+  if (typeof window === "undefined" || !("caches" in window) || !window.caches) return false;
+  try {
+    const cache = await window.caches.open(demoAssetCacheName());
+    const writes = DEMO_ASSET_URLS.map(async (url, index) => {
+      const response = responses[index];
+      if (!response?.ok) return false;
+      await cache.put(url, response);
+      return true;
+    });
+    const results = await Promise.allSettled(writes);
+    return results.every((result) => result.status === "fulfilled" && result.value);
+  } catch {
+    return false;
+  }
 }
 
 /**

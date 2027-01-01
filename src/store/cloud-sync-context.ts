@@ -47,6 +47,12 @@ export interface CloudSyncContextValue {
   deleteLocalSnapshot: (userId: string) => Promise<void>;
   /** Delete every account's stashed copy from this device (device wipe). */
   clearAllLocalSnapshots: () => Promise<void>;
+  /**
+   * Delete every recovery backup on this device (erase-everywhere).
+   * Rejects when any remain, so erase never reports success while a
+   * full library copy is still restorable.
+   */
+  clearAllRecoveryBackups: () => Promise<void>;
   /** Re-run the account check after a failure. */
   retry: () => void;
   /**

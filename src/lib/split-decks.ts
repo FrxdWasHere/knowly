@@ -101,3 +101,24 @@ export function buildSplitDeckPiece(original: Deck, group: SplitGroup, color: st
     return piece;
   }
 }
+
+export interface SplitImpact {
+  pieceCount: number;
+  /** Card count per piece, in piece order. */
+  pieceSizes: number[];
+  totalCards: number;
+  /** Cards in no piece (0 for a partitioning split; surfaced if it ever isn't). */
+  cardsLeftOut: number;
+}
+
+/** What a split will do, computed before anything is changed. */
+export function splitImpact(deck: Deck, groups: SplitGroup[]): SplitImpact {
+  const pieces = groups.filter((g) => g.questions.length > 0);
+  const placed = pieces.reduce((n, g) => n + g.questions.length, 0);
+  return {
+    pieceCount: pieces.length,
+    pieceSizes: pieces.map((g) => g.questions.length),
+    totalCards: deck.questions.length,
+    cardsLeftOut: Math.max(0, deck.questions.length - placed),
+  };
+}

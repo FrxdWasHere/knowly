@@ -289,3 +289,102 @@ describe("validateQuestionsJson", () => {
     expect(result.warnings.join(" ")).toMatch(/more than once in the paste/);
   });
 });
+
+describe("case-insensitive duplicate options in every options slot", () => {
+  // The 27 Dec failure class: ["Punctuation", "punctuation"] must be
+  // rejected in ALL options-bearing slots, not only MC/multiple-select.
+  const dup = ["Punctuation", "punctuation", "Capitalization"];
+  const cases: [string, Record<string, unknown>][] = [
+    [
+      "table-interpretation",
+      {
+        type: "table-interpretation",
+        question: "Read the table",
+        answer: "Punctuation",
+        options: dup,
+        stimulusTable: { columns: ["A"], rows: [["1"]] },
+      },
+    ],
+    [
+      "chart-reading",
+      {
+        type: "chart-reading",
+        question: "Read the chart",
+        answer: "Punctuation",
+        options: dup,
+        stimulusChart: { chartType: "bar", labels: ["A"], values: [1] },
+      },
+    ],
+    [
+      "error-spotting",
+      { type: "error-spotting", question: "Spot it", answer: "Punctuation", options: dup },
+    ],
+    [
+      "odd-one-out",
+      { type: "odd-one-out", question: "Odd one", answer: "Punctuation", options: dup },
+    ],
+    [
+      "confidence-mc",
+      { type: "confidence-mc", question: "Sure?", answer: "Punctuation", options: dup },
+    ],
+    [
+      "multi-part part",
+      {
+        type: "multi-part",
+        question: "Parts",
+        answer: "Punctuation | x",
+        parts: [
+          { label: "a", question: "A?", answer: "Punctuation", options: dup },
+          { label: "b", question: "B?", answer: "x" },
+        ],
+      },
+    ],
+    [
+      "two-tier tier 1",
+      {
+        type: "two-tier",
+        question: "Tiered",
+        answer: "Punctuation",
+        options: dup,
+        tier2: { question: "Why?", options: ["Reason one", "Reason two"], answer: "Reason one" },
+      },
+    ],
+    [
+      "two-tier tier 2",
+      {
+        type: "two-tier",
+        question: "Tiered",
+        answer: "Alpha",
+        options: ["Alpha", "Beta"],
+        tier2: { question: "Why?", options: dup, answer: "Punctuation" },
+      },
+    ],
+  ];
+
+  it.each(cases)("rejects case-variant duplicates in %s", (_label, question) => {
+    const result = validateDeckJson(
+      JSON.stringify({ title: "Dup check", subject: "English", questions: [question] }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/unique \(case-insensitively\)/);
+  });
+
+  it("rejects blank options in those slots too", () => {
+    const result = validateDeckJson(
+      JSON.stringify({
+        title: "Blank check",
+        subject: "English",
+        questions: [
+          {
+            type: "odd-one-out",
+            question: "Odd one",
+            answer: "Alpha",
+            options: ["Alpha", "  ", "Beta"],
+          },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/cannot be blank/);
+  });
+});

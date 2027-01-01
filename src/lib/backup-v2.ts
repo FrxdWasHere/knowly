@@ -21,7 +21,10 @@ import type { AppState } from "@/lib/types";
 import type { NotesBackup } from "@/lib/notes/db";
 import type { CloudLocalContent } from "@/lib/cloud-local-content";
 import { exportAllNotes } from "@/lib/notes/db";
-import { exportCloudLocalContent } from "@/lib/cloud-local-content";
+import {
+  exportCloudLocalContent,
+  stripRestorePointDeviceSettings,
+} from "@/lib/cloud-local-content";
 import { loadAvatar } from "@/lib/avatar-store";
 import { loadWallpaper } from "@/lib/wallpaper-store";
 
@@ -84,6 +87,29 @@ function countCards(state: AppState): number {
   );
 }
 
+/**
+ * Potato Mode is device-local: it must never ride in a backup file
+ * (top-level state or any restore point) and a restored bundle must
+ * never re-apply another device's value. Defined here rather than
+ * imported from the store to avoid a lib -> store cycle; it mirrors
+ * `withoutDeviceLocalSettings` in src/store/knowly.tsx. Inline media
+ * is nulled in the state copy too — avatar/wallpaper travel as the
+ * bundle's top-level fields, not duplicated inside settings.
+ */
+export function stripBackupDeviceSettings(state: AppState): AppState {
+  const settings = (state.settings ?? {}) as unknown as Record<string, unknown>;
+  const { potatoMode: _deviceLocal, ...rest } = settings;
+  void _deviceLocal;
+  return {
+    ...state,
+    settings: {
+      ...rest,
+      avatarImage: null,
+      wallpaper: null,
+    } as unknown as AppState["settings"],
+  };
+}
+
 export interface BackupBundleParts {
   state: AppState;
   notes: NotesBackup;
@@ -104,19 +130,25 @@ export async function assembleBackupBundle(
     loadAvatar(),
     loadWallpaper(),
   ]);
-  // The skip count is diagnostic, not library data: keep it out of the
-  // bundle, but say so in the log when anything was dropped.
+  // Fail closed: a backup that silently omits malformed restore
+  // points/print pages looks complete until restore day. The user
+  // must hear about it now, while the originals still exist.
   const { skippedEntries, ...content } = localContent;
   if (skippedEntries) {
-    console.warn(
-      `[Backup] Skipped ${skippedEntries} invalid saved ${skippedEntries === 1 ? "entry" : "entries"} while building the full backup.`,
+    throw new Error(
+      `${skippedEntries} saved ${skippedEntries === 1 ? "entry is" : "entries are"} damaged and would be left out of the backup, so no backup was created.`,
     );
   }
   return buildBackupBundle({ state, notes, localContent: content, avatar, wallpaper, appVersion });
 }
 /** Assembles a versioned bundle from the pieces the caller gathered. */
 export function buildBackupBundle(parts: BackupBundleParts): BackupBundle {
-  const { state, notes, localContent } = parts;
+  const { notes } = parts;
+  const state = stripBackupDeviceSettings(parts.state);
+  const localContent: CloudLocalContent = {
+    ...parts.localContent,
+    restorePoints: parts.localContent.restorePoints.map(stripRestorePointDeviceSettings),
+  };
   const manifest: BackupManifest = {
     version: BACKUP_BUNDLE_VERSION,
     appVersion: parts.appVersion,
@@ -241,6 +273,24 @@ export function parseBackupBundle(text: string): ParseBackupResult {
   const bundle = parsed as unknown as BackupBundle;
   bundle.avatar = typeof parsed.avatar === "string" ? parsed.avatar : null;
   bundle.wallpaper = typeof parsed.wallpaper === "string" ? parsed.wallpaper : null;
+  // A bundle written by an older build (or crafted) may carry another
+  // device's Potato Mode in the state or a restore point: strip it at
+  // parse time so no apply path can re-apply or re-export it. Inline
+  // media in settings is preserved here for old bundles whose
+  // top-level fields are empty — apply decides which copy wins.
+  const { potatoMode: _parsedDeviceLocal, ...parsedSettings } = (bundle.state.settings ??
+    {}) as unknown as Record<string, unknown>;
+  void _parsedDeviceLocal;
+  bundle.state = {
+    ...bundle.state,
+    settings: parsedSettings as unknown as AppState["settings"],
+  };
+  bundle.localContent = {
+    ...bundle.localContent,
+    restorePoints: bundle.localContent.restorePoints.map((point) =>
+      point && typeof point === "object" ? stripRestorePointDeviceSettings(point) : point,
+    ),
+  };
   const manifest = isRecord(parsed.manifest) ? (parsed.manifest as Partial<BackupManifest>) : {};
   // The preview is the consent surface for replacing the whole library,
   // so its counts are recomputed from the bundle itself — never trusted
@@ -294,8 +344,33 @@ export async function applyBackupBundle(
   bundle: BackupBundle,
   deps: BackupApplyDeps,
 ): Promise<boolean> {
-  if (!deps.importState(JSON.stringify(bundle.state))) return false;
-  await deps.replaceLocalContent(bundle.localContent);
+  // Strip again at the apply boundary (a bundle object can reach here
+  // without going through parse): restoring must never re-apply the
+  // exporting device's Potato Mode on this device.
+  const stripped = stripBackupDeviceSettings(bundle.state);
+  // The bundle's top-level images are the authoritative copies; merge
+  // them back into live settings (strip nulled the inline fields), or
+  // the avatar/wallpaper vanish until reload — their display hooks
+  // read settings, not the image stores. Old bundles with empty
+  // top-level fields keep any inline image they carried. Potato Mode
+  // stays stripped: it is this device's choice, never the bundle's.
+  const inline = (bundle.state.settings ?? {}) as unknown as Record<string, unknown>;
+  const state: AppState = {
+    ...stripped,
+    settings: {
+      ...stripped.settings,
+      avatarImage:
+        bundle.avatar ?? (typeof inline.avatarImage === "string" ? inline.avatarImage : null),
+      wallpaper:
+        bundle.wallpaper ?? (typeof inline.wallpaper === "string" ? inline.wallpaper : null),
+    } as AppState["settings"],
+  };
+  const localContent: CloudLocalContent = {
+    ...bundle.localContent,
+    restorePoints: bundle.localContent.restorePoints.map(stripRestorePointDeviceSettings),
+  };
+  if (!deps.importState(JSON.stringify(state))) return false;
+  await deps.replaceLocalContent(localContent);
   await deps.replaceNotes(bundle.notes);
   await deps.saveAvatar(bundle.avatar);
   await deps.saveWallpaper(bundle.wallpaper);

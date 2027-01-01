@@ -127,7 +127,13 @@ function SnapshotsPage() {
     const next = normalizeState(snap.data);
     setState((current) => ({
       ...next,
-      settings: { ...next.settings, developerMode: current.settings.developerMode },
+      settings: {
+        ...next.settings,
+        developerMode: current.settings.developerMode,
+        // Potato Mode is device-local: restoring a snapshot must never
+        // re-apply the value it was taken with. This device's stands.
+        potatoMode: current.settings.potatoMode,
+      },
     }));
     // Item 103: the avatar and wallpaper live in IndexedDB, not the state
     // blob — sync them to the restored values (or clear them when the
@@ -172,7 +178,11 @@ function SnapshotsPage() {
       const recovered = result.state;
       setState((current) => ({
         ...recovered,
-        settings: { ...recovered.settings, developerMode: current.settings.developerMode },
+        settings: {
+          ...recovered.settings,
+          developerMode: current.settings.developerMode,
+          potatoMode: current.settings.potatoMode,
+        },
       }));
       await discardCorruptState();
       setCorrupt(null);

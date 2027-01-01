@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -169,6 +169,12 @@ function ForgePage() {
   const [checked, setChecked] = useState(false);
 
   const target = state.decks.find((d) => d.id === targetId);
+  // Hydration/stale-param recovery: the seed runs once at mount, so decks
+  // arriving later (or a ?deck= naming a deleted deck) left append mode
+  // targetless forever. Re-sync to a real deck; the notice below explains.
+  useEffect(() => {
+    if (!target && state.decks[0]) setTargetId(state.decks[0].id);
+  }, [target, state.decks]);
 
   const patch = (key: string, changes: Partial<DraftQuestion>) =>
     setQuestions((qs) => qs.map((q) => (q.key === key ? { ...q, ...changes } : q)));
@@ -272,6 +278,11 @@ function ForgePage() {
               </option>
             ))}
           </select>
+        )}
+        {mode === "append" && !target && (
+          <span className="text-xs font-medium text-destructive" role="alert">
+            No deck to add to yet — switch to New deck, or create/import a deck first.
+          </span>
         )}
       </div>
 
@@ -507,12 +518,29 @@ function QuestionEditor({
 
   const switchType = (type: QuestionType) => {
     const fresh = blankQuestion(type);
+    const options = draft.options.length ? draft.options : fresh.options;
     onChange({
       type,
       answer: type === "true-false" ? (draft.answer === "false" ? "false" : "true") : draft.answer,
-      options: draft.options.length ? draft.options : fresh.options,
+      options,
       items: draft.items.length ? draft.items : fresh.items,
       pairs: draft.pairs.length ? draft.pairs : fresh.pairs,
+      // Seed the type-unique fields so switching never dead-ends: word-bank
+      // blanks follow the ___ count already in the question, and a marked
+      // MC answer carries into multiple-select correctOptions.
+      blanks:
+        type === "word-bank"
+          ? Array.from({ length: countBlanks(draft.question) }, (_, i) => draft.blanks[i] ?? "")
+          : draft.blanks,
+      wordBank: draft.wordBank.length ? draft.wordBank : fresh.wordBank,
+      correctOptions:
+        type === "multiple-select"
+          ? draft.correctOptions.length
+            ? draft.correctOptions
+            : options.includes(draft.answer)
+              ? [draft.answer]
+              : []
+          : draft.correctOptions,
     });
   };
 
@@ -609,6 +637,12 @@ function QuestionEditor({
             Options — click {draft.type === "multiple-select" ? "the box" : "the circle"} to mark
             {draft.type === "multiple-select" ? " each correct option" : " the correct one"} *
           </Label>
+          {new Set(draft.options.map((o) => o.trim().toLowerCase()).filter(Boolean)).size !==
+            draft.options.filter((o) => o.trim()).length && (
+            <p className="text-xs font-medium text-destructive" role="alert">
+              Options must be unique (case-insensitively) — duplicates break grading by answer text.
+            </p>
+          )}
           {draft.options.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
               <button

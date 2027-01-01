@@ -2689,7 +2689,7 @@ function PaperMarkdown({
           ),
         }}
         rehypePlugins={[
-          [rehypeKatex, { maxSize: 20, maxExpand: 500 }],
+          [rehypeKatex, { maxSize: 20, maxExpand: 500, output: "htmlAndMathml" }],
           createReadingHighlightPlugin([], suggestedHighlights),
         ]}
       >

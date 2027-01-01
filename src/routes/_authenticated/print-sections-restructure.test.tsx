@@ -274,7 +274,7 @@ describe("sidebarTop — the picker is the first item of the left rail", () => {
     );
     expect(html).toContain("SIDEBAR-PICKER-MARKER");
     expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(html.indexOf(">Paper</p>"));
-    expect(html).toContain("Module Print Studio");
+    expect(html).toContain(">Module Print</h1>");
     expect(html).toContain("Save as Word file");
     expect(html).toContain("Print");
   });
@@ -285,7 +285,7 @@ describe("sidebarTop — the picker is the first item of the left rail", () => {
     );
     expect(html).toContain("SIDEBAR-PICKER-MARKER");
     expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(html.indexOf(">Paper</p>"));
-    expect(html).toContain("Course Publishing Studio");
+    expect(html).toContain(">Course Print</h1>");
     expect(html).toContain("Save as Word file");
     expect(html).toContain("Print / Save as PDF");
   });
@@ -296,7 +296,7 @@ describe("sidebarTop — the picker is the first item of the left rail", () => {
     );
     expect(html).toContain("SIDEBAR-PICKER-MARKER");
     expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(html.indexOf(">Paper</p>"));
-    expect(html).toContain("Flashcards studio");
+    expect(html).toContain(">Flashcard Print</h1>");
     expect(html).toContain("Word (.docx)");
     expect(html).toContain("Print / Save as PDF");
   });
@@ -307,7 +307,7 @@ describe("sidebarTop — the picker is the first item of the left rail", () => {
     );
     expect(html).toContain("SIDEBAR-PICKER-MARKER");
     expect(html.indexOf("SIDEBAR-PICKER-MARKER")).toBeLessThan(html.indexOf(">Print options</p>"));
-    expect(html).toContain("Cheat Sheet Print Studio");
+    expect(html).toContain(">Cheat Sheet Print</h1>");
     expect(html).toContain("Word (.docx)");
     expect(html).toContain("Print / Save as PDF");
   });

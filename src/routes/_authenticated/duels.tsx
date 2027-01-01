@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatches, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Plus, Swords } from "lucide-react";
 import { toast } from "sonner";
@@ -50,12 +50,23 @@ export const Route = createFileRoute("/_authenticated/duels")({
       },
     ],
   }),
-  component: () => (
+  component: DuelsRoute,
+});
+
+// R-1: duel detail/play are child routes of this list. A matched child
+// only mounts inside the parent's <Outlet /> (same failure/fix as
+// decks.$deckId flashcards) — without this, navigating to a duel changed
+// the URL and kept showing the list, so duels were unreachable.
+function DuelsRoute() {
+  const matches = useMatches();
+  const childActive = matches.some((match) => match.routeId.startsWith("/_authenticated/duels/"));
+  if (childActive) return <Outlet />;
+  return (
     <AppPage>
       <DuelsPage />
     </AppPage>
-  ),
-});
+  );
+}
 
 type LoadState =
   | { status: "loading" }

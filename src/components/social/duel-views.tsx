@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { createDuel } from "@/lib/social/duels";
+import { MAX_DUEL_QUESTIONS, createDuel } from "@/lib/social/duels";
 import { currentRivalrySeasonBoard, type RivalrySeasonEntry } from "@/lib/social/rivalry-seasons";
 import { getCurrentUserId } from "@/lib/social/social-client";
 import { saveShareLink } from "@/lib/share-links";
@@ -413,6 +413,19 @@ export function RivalrySeasonBoard({
 }
 
 /**
+ * Clamp a typed question count to the picker's cap (the smaller of
+ * the deck size and MAX_DUEL_QUESTIONS). The `max` attribute alone
+ * does not stop typing past it: the input displayed e.g. 999 while
+ * submit() silently sent the capped count (CodeRabbit PR #127
+ * re-review). Values at or below the cap pass through untouched, so
+ * clearing the field mid-edit still works; the submitted `count`
+ * derivation keeps its own clamp as the backstop.
+ */
+export function clampDuelQuestionCount(value: number, maxQuestions: number): number {
+  return Math.min(value, Math.max(1, maxQuestions));
+}
+
+/**
  * Challenge form. Publishing the deck first is the normal path: the duel
  * stores a `share:<token>` snapshot so the opponent gets the exact same
  * questions. If publishing fails, it falls back to `local:<deckId>` and
@@ -432,7 +445,9 @@ export function CreateDuelForm({
   const [questionCount, setQuestionCount] = useState(10);
   const [busy, setBusy] = useState(false);
   const deck = decks.find((d) => d.id === deckId);
-  const maxQuestions = deck?.questions.length ?? 0;
+  // Cap the picker at MAX_DUEL_QUESTIONS before any snapshot is
+  // published in submit(); createDuel enforces the same cap.
+  const maxQuestions = Math.min(deck?.questions.length ?? 0, MAX_DUEL_QUESTIONS);
   const count = Math.max(1, Math.min(questionCount || 1, Math.max(1, maxQuestions)));
 
   const submit = async () => {
@@ -546,13 +561,21 @@ export function CreateDuelForm({
           type="number"
           min={1}
           max={Math.max(1, maxQuestions)}
-          value={questionCount}
-          onChange={(e) => setQuestionCount(Number(e.target.value))}
+          // Displayed value is clamped too: switching to a smaller
+          // deck must not leave a stale count above the cap on
+          // screen while submit() sends the capped one.
+          value={clampDuelQuestionCount(questionCount, maxQuestions)}
+          onChange={(e) =>
+            setQuestionCount(clampDuelQuestionCount(Number(e.target.value), maxQuestions))
+          }
         />
         <p className="text-xs leading-5 text-muted-foreground">
           Both of you play the same {count} questions in the same order (choices still shuffle per
           player). The deck is published as a share snapshot so your friend gets the exact same
           questions.
+          {deck && deck.questions.length > MAX_DUEL_QUESTIONS
+            ? ` Duels cap at ${MAX_DUEL_QUESTIONS} questions, even on bigger decks.`
+            : ""}
         </p>
       </div>
       <Button onClick={() => void submit()} loading={busy} disabled={!deck || maxQuestions === 0}>

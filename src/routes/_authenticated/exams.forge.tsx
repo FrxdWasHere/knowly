@@ -9,6 +9,7 @@ import { PromptStudioNav } from "@/components/prompt-studio-nav";
 import { ForgeBaseFields } from "@/components/forge-base-fields";
 import { PromptStudioOutput } from "@/components/prompt-studio-output";
 import { useForgeBase, useForgeSource } from "@/lib/use-forge-base";
+import { clampForgeNumber } from "@/lib/forge-base";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,14 +118,14 @@ function ExamForge() {
           forgeSource?.subject ||
           undefined,
         level: source?.level || base.level.trim() || forgeSource?.level,
-        questionCount: Number.isFinite(count) ? Math.min(200, Math.max(1, Math.floor(count))) : 20,
+        questionCount: clampForgeNumber(count, 1, 200, 20),
         timeLimitMinutes:
           Number.isFinite(minutes) && minutes > 0 ? Math.min(600, Math.floor(minutes)) : undefined,
         types: types.length ? types : undefined,
         sourceText: source?.sourceText,
         extra: extra.trim() || undefined,
-        sectionCount: sections,
-        passingScore: passing,
+        sectionCount: clampForgeNumber(sections, 1, 12, 3),
+        passingScore: clampForgeNumber(passing, 0, 100, 60),
         base: {
           base: {
             ...base,
@@ -200,6 +201,7 @@ function ExamForge() {
                 max={200}
                 value={count}
                 onChange={(e) => setCount(Number(e.target.value))}
+                onBlur={(e) => setCount(clampForgeNumber(Number(e.target.value), 1, 200, 20))}
                 className="min-h-11"
               />
             </div>
@@ -212,6 +214,7 @@ function ExamForge() {
                 max={600}
                 value={minutes}
                 onChange={(e) => setMinutes(Number(e.target.value))}
+                onBlur={(e) => setMinutes(clampForgeNumber(Number(e.target.value), 0, 600, 45))}
                 className="min-h-11"
               />
             </div>
@@ -226,6 +229,7 @@ function ExamForge() {
                 max={12}
                 value={sections}
                 onChange={(e) => setSections(Number(e.target.value))}
+                onBlur={(e) => setSections(clampForgeNumber(Number(e.target.value), 1, 12, 3))}
                 className="min-h-11"
               />
             </div>
@@ -238,6 +242,7 @@ function ExamForge() {
                 max={100}
                 value={passing}
                 onChange={(e) => setPassing(Number(e.target.value))}
+                onBlur={(e) => setPassing(clampForgeNumber(Number(e.target.value), 0, 100, 60))}
                 className="min-h-11"
               />
             </div>

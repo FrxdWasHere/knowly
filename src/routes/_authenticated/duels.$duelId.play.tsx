@@ -168,7 +168,8 @@ function DuelPlayPage() {
             duel_id: finished.id,
             score: attempt.score,
             percentage: attempt.percentage,
-            xp_earned: attempt.xpEarned + DUEL_WIN_BONUS_XP,
+            // +25 win bonus is local-only: never report it in the feed.
+            xp_earned: attempt.xpEarned,
           });
         }
       } catch {

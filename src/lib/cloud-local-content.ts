@@ -36,7 +36,10 @@ export interface CloudLocalContent {
  */
 export function stripRestorePointDeviceSettings(point: RestorePoint): RestorePoint {
   const settings = point.data?.settings as unknown as Record<string, unknown> | undefined;
-  if (!settings || !("potatoMode" in settings)) return point;
+  // A damaged point can carry non-object settings (e.g. a string): the
+  // `in` check would throw and take every valid point down with it.
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return point;
+  if (!("potatoMode" in settings)) return point;
   const { potatoMode: _deviceLocal, ...rest } = settings;
   void _deviceLocal;
   return {
@@ -104,7 +107,15 @@ export function notifyCloudLocalContentChanged(): void {
 export function loadRestorePoints(): RestorePoint[] {
   try {
     const raw = localStorage.getItem(RESTORE_POINTS_KEY);
-    return raw ? (JSON.parse(raw) as RestorePoint[]) : [];
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Strip device-local Potato Mode on the way out too: a point taken
+    // before it went device-local (or restored from an old cloud copy)
+    // must not re-apply it on restore or leak it into a download.
+    return (parsed as RestorePoint[]).map((point) =>
+      point && typeof point === "object" ? stripRestorePointDeviceSettings(point) : point,
+    );
   } catch {
     return [];
   }

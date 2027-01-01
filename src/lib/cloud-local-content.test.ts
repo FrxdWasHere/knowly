@@ -145,6 +145,26 @@ describe("cloud local content", () => {
   });
 });
 
+describe("loadRestorePoints — one damaged point", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", localStorageMock);
+    localValues.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps valid points when another point has non-object settings", () => {
+    const damaged = {
+      ...restorePoint,
+      id: "restore-damaged",
+      data: { ...restorePoint.data, settings: "damaged" },
+    };
+    localValues.set("studyforge.snapshots.v1", JSON.stringify([restorePoint, damaged]));
+    const points = loadRestorePoints();
+    expect(points).toHaveLength(2);
+    expect(points[0].id).toBe("restore-1");
+  });
+});
+
 describe("saveRestorePoints — quota failure (item #85)", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", localStorageMock);

@@ -41,6 +41,32 @@ export const FORGE_SOURCE_KINDS: { id: ForgeSourceKind; label: string }[] = [
 /** Hard cap on source text folded into a prompt; truncation is announced. */
 export const FORGE_SOURCE_CHAR_CAP = 60_000;
 
+/**
+ * Clamp a forge numeric field to its sane range. Non-finite input (a
+ * cleared field, "abc") falls back instead of flowing NaN into a prompt;
+ * fractional input floors. Forge inputs clamp on blur and builders clamp
+ * again, so the number on screen and the number in the prompt agree.
+ */
+export function clampForgeNumber(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
+/**
+ * Estimated minutes from the raw field: empty means the 15-minute
+ * default (Number("") is 0, which used to clamp to 1). An explicit
+ * value — including 1 — is kept, clamped to 1–600. Shared by Module
+ * Forge and the Module Prompter so both treat a cleared field alike.
+ */
+export function parseEstimatedMinutes(raw: string): number {
+  return raw.trim() === "" ? 15 : clampForgeNumber(Number(raw), 1, 600, 15);
+}
+
 export interface ForgeBaseState {
   /** working title for the thing being made */
   title: string;
