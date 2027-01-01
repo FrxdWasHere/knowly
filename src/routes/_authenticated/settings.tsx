@@ -65,10 +65,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { DocumentThemePicker } from "@/components/reading/document-theme-picker";
 import { AvatarCropDialog } from "@/components/avatar-crop-dialog";
-import { AVATAR_EMOJIS, GRADE_LEVELS, STUDY_REASONS, SUBJECT_SUGGESTIONS } from "@/lib/defaults";
+import {
+  AVATAR_EMOJIS,
+  GRADE_LEVELS,
+  STUDY_REASONS,
+  STUDY_TIMES,
+  SUBJECT_SUGGESTIONS,
+} from "@/lib/defaults";
 import { fileToWallpaperDataUrl } from "@/lib/wallpaper";
-import { fileToAvatarDataUrl, saveAvatar } from "@/lib/avatar-store";
-import { saveWallpaper } from "@/lib/wallpaper-store";
+import { clearAvatar, fileToAvatarDataUrl, saveAvatar } from "@/lib/avatar-store";
+import { clearWallpaper, saveWallpaper } from "@/lib/wallpaper-store";
 import {
   estimateStorageUsage,
   formatBytes,
@@ -85,11 +91,12 @@ import {
   type BackupPreview,
 } from "@/lib/backup-v2";
 import { clearCloudLocalContent, replaceCloudLocalContent } from "@/lib/cloud-local-content";
-import { replaceAllNotes } from "@/lib/notes/db";
+import { clearAllNotes, replaceAllNotes } from "@/lib/notes/db";
+import { clearRouteTenState } from "@/features/route-ten/store";
 import { pruneStoredCopies } from "@/lib/account-devices";
 import { useWallpaperUrl } from "@/hooks/use-wallpaper-url";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
-import { useKnowly } from "@/store/knowly";
+import { clearCorruptStateVerified, useKnowly } from "@/store/knowly";
 import { useAuth } from "@/store/auth-context";
 import { useCloudSync } from "@/store/cloud-sync-context";
 import { cn } from "@/lib/utils";
@@ -486,7 +493,13 @@ function SettingsPage() {
   const { canInstall, installed, isIos } = useAppInstall();
   const s = state.settings;
   const { user, loading: authLoading } = useAuth();
-  const { hasCloudCopy, eraseCloudCopy, pauseAutoPush, clearAllLocalSnapshots } = useCloudSync();
+  const {
+    hasCloudCopy,
+    eraseCloudCopy,
+    pauseAutoPush,
+    clearAllLocalSnapshots,
+    clearAllRecoveryBackups,
+  } = useCloudSync();
   const wallpaperUrl = useWallpaperUrl(s.wallpaper);
   const avatarUrl = useAvatarUrl(s.avatarImage);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -569,15 +582,31 @@ function SettingsPage() {
   // device only (pause the auto-push first, so the empty library is
   // never uploaded) or wipe everywhere (erase the cloud copy first, so
   // a cloud failure leaves the local library intact).
-  // P1 data wave: an erase is only done once every local copy that
-  // could resurrect the library is gone — restore points and module
-  // print pages (clearCloudLocalContent; resetAll already cleared the
-  // restore points synchronously) and every account's stashed local
-  // snapshot (item 104). Awaited before any success toast, so a
-  // failure is reported instead of silently leaving copies behind.
-  const eraseLocalCopies = async (): Promise<boolean> => {
+  // An erase is only done once every local copy that could resurrect
+  // the library is gone — restore points and module print pages
+  // (clearCloudLocalContent; resetAll already cleared the restore
+  // points synchronously), every account's stashed local snapshot
+  // (item 104), every recovery backup, the corrupt-blob quarantine
+  // (blob + meta), and the avatar/wallpaper stores (awaited and
+  // verified, not fire-and-forget). Erase-everywhere also clears the
+  // notebooks: leaving them let the next cloud capture re-upload
+  // them into the just-erased cloud copy. Erase-this-device keeps
+  // notebooks, as the dialog promises, because the cloud copy (which
+  // already holds them) survives. All awaited before any success
+  // toast, so a failure is reported instead of silently leaving
+  // copies behind.
+  const eraseLocalCopies = async (includeNotebooks: boolean): Promise<boolean> => {
     try {
-      await Promise.all([clearCloudLocalContent(), clearAllLocalSnapshots()]);
+      await Promise.all([
+        clearCloudLocalContent(),
+        clearAllLocalSnapshots(),
+        clearAllRecoveryBackups(),
+        clearCorruptStateVerified(),
+        clearAvatar(),
+        clearWallpaper(),
+        Promise.resolve(clearRouteTenState()),
+        ...(includeNotebooks ? [clearAllNotes()] : []),
+      ]);
       return true;
     } catch {
       toast.error(
@@ -592,7 +621,7 @@ function SettingsPage() {
     // A wipe ends the demo session too: the demo dataset is device data,
     // and leaving it behind would show Alex as signed in with nothing left.
     exitDemoSession();
-    if (await eraseLocalCopies()) {
+    if (await eraseLocalCopies(false)) {
       toast.success("All data erased from this device — your cloud copy was kept");
     }
   };
@@ -609,7 +638,7 @@ function SettingsPage() {
     pauseAutoPush();
     resetAll();
     exitDemoSession();
-    if (await eraseLocalCopies()) {
+    if (await eraseLocalCopies(true)) {
       toast.success("All data erased, including your cloud copy");
     }
   };
@@ -678,8 +707,8 @@ function SettingsPage() {
             ? "Full backup downloaded"
             : "Full backup download requested — check your files",
       );
-    } catch {
-      toast.error("Couldn't create the backup file");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't create the backup file");
     } finally {
       setBackupBusy(false);
     }
@@ -1061,6 +1090,17 @@ function SettingsPage() {
                 onClick={() => set("studyReason", s.studyReason === r ? "" : r)}
               >
                 {r}
+              </Chip>
+            ))}
+          </ChipRow>
+          <ChipRow label="When do you usually study?">
+            {STUDY_TIMES.map((t) => (
+              <Chip
+                key={t}
+                active={s.preferredStudyTime === t}
+                onClick={() => set("preferredStudyTime", s.preferredStudyTime === t ? "" : t)}
+              >
+                {t}
               </Chip>
             ))}
           </ChipRow>
@@ -1982,10 +2022,10 @@ function SettingsPage() {
             <AlertDialogTitle>Erase all Knowly data on this device?</AlertDialogTitle>
             <AlertDialogDescription>
               This deletes your decks, courses, modules, progress, history and settings from this
-              device. Notebooks are stored separately and will remain. This can’t be undone — export
-              a backup first if you want to keep anything.
-              {hasCloudCopy &&
-                " You’re signed in and have a cloud copy: choose whether it survives. Erasing this device only keeps it, so you can sign in elsewhere and get it back."}
+              device. This can’t be undone — export a backup first if you want to keep anything.
+              {hasCloudCopy
+                ? " You’re signed in and have a cloud copy: choose whether it survives. Erasing this device only keeps it (and your notebooks on this device), so you can sign in elsewhere and get it back. Erasing everywhere also deletes your notebooks and every saved copy on this device."
+                : " Your notebooks and every saved copy on this device are deleted too."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -2014,7 +2054,7 @@ function SettingsPage() {
                 onClick={() => {
                   resetAll();
                   exitDemoSession();
-                  void eraseLocalCopies().then((ok) => {
+                  void eraseLocalCopies(true).then((ok) => {
                     if (ok) toast.success("All data erased");
                   });
                 }}

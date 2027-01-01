@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { useKnowly } from "@/store/knowly";
 import { dayKey } from "@/lib/answers";
+import { parseReportRange, summarizeReport } from "@/lib/progress-report";
 
 export const Route = createFileRoute("/_authenticated/report")({
   head: () => ({
@@ -43,81 +44,48 @@ export const Route = createFileRoute("/_authenticated/report")({
   ),
 });
 
-function dayStart(ts: number) {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function isoDate(ts: number) {
-  return dayKey(ts);
+/**
+ * Preset range ending today, `daysAgo` calendar days back (not fixed
+ * 24h steps, which drift across DST). Both endpoints derive from one
+ * read of the clock: deriving `from` at click time but `to` from a
+ * render-time `today` mixed two days when the page sat idle across
+ * midnight, shrinking "Last 7 days" to 6 (CodeRabbit PR #127).
+ */
+function presetRange(daysAgo: number) {
+  const now = new Date();
+  return {
+    from: dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo)),
+    to: dayKey(now),
+  };
 }
 
 function ReportPage() {
   const { state } = useKnowly();
 
-  const today = dayStart(Date.now());
-  const [from, setFrom] = useState(isoDate(today - 29 * 86400_000));
-  const [to, setTo] = useState(isoDate(today));
+  const [initialRange] = useState(() => presetRange(29));
+  const [from, setFrom] = useState(initialRange.from);
+  const [to, setTo] = useState(initialRange.to);
 
-  const fromTs = useMemo(() => new Date(`${from}T00:00:00`).getTime(), [from]);
-  const toTs = useMemo(() => new Date(`${to}T23:59:59`).getTime(), [to]);
-
-  const sessions = useMemo(
-    () =>
-      state.history
-        .filter((s) => s.date >= fromTs && s.date <= toTs)
-        .sort((a, b) => a.date - b.date),
-    [state.history, fromTs, toTs],
+  const range = useMemo(() => parseReportRange(from, to), [from, to]);
+  const summary = useMemo(
+    () => summarizeReport(state.history, from, to),
+    [state.history, from, to],
   );
-
-  const totals = useMemo(() => {
-    const answered = sessions.reduce((n, s) => n + s.answered, 0);
-    const correct = sessions.reduce((n, s) => n + s.correct, 0);
-    const xp = sessions.reduce((n, s) => n + (s.xpEarned ?? 0), 0);
-    const timeMs = sessions.reduce((n, s) => n + (s.durationMs ?? 0), 0);
-    return {
-      answered,
-      correct,
-      accuracy: answered ? Math.round((correct / answered) * 100) : 0,
-      xp,
-      minutes: Math.round(timeMs / 60_000),
-      sessions: sessions.length,
-    };
-  }, [sessions]);
-
-  const perDeck = useMemo(() => {
-    const map = new Map<string, { answered: number; correct: number; sessions: number }>();
-    for (const s of sessions) {
-      for (const title of s.deckTitles) {
-        const entry = map.get(title) ?? { answered: 0, correct: 0, sessions: 0 };
-        entry.answered += s.answered;
-        entry.correct += s.correct;
-        entry.sessions += 1;
-        map.set(title, entry);
-      }
-    }
-    return [...map.entries()].sort((a, b) => b[1].answered - a[1].answered);
-  }, [sessions]);
-
-  const daily = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const s of sessions)
-      map.set(dayStart(s.date), (map.get(dayStart(s.date)) ?? 0) + s.answered);
-    return [...map.entries()].sort((a, b) => a[0] - b[0]);
-  }, [sessions]);
-
-  const maxDaily = Math.max(1, ...daily.map(([, n]) => n));
-  const rangeDays = Math.max(1, Math.round((toTs - fromTs) / 86400_000) + 1);
-  const studyDays = daily.filter(([, n]) => n > 0).length;
+  const maxDaily = Math.max(1, ...summary.daily.map((d) => d.answered));
 
   const stats = [
-    { label: "Sessions", value: String(totals.sessions) },
-    { label: "Questions answered", value: String(totals.answered) },
-    { label: "Correct", value: `${totals.correct} (${totals.accuracy}%)` },
-    { label: "XP earned", value: String(totals.xp) },
-    { label: "Time studied", value: `${totals.minutes} min` },
-    { label: "Study days", value: `${studyDays} of ${rangeDays}` },
+    { label: "Sessions", value: String(summary.sessions) },
+    { label: "Questions answered", value: String(summary.answered) },
+    {
+      label: "Correct",
+      value:
+        summary.accuracy === null
+          ? `${summary.correct} (no answers yet)`
+          : `${summary.correct} (${summary.accuracy}%)`,
+    },
+    { label: "XP earned", value: String(summary.xp) },
+    { label: "Time studied", value: `${summary.minutes} min` },
+    { label: "Study days", value: `${summary.studyDays} of ${range.days}` },
   ];
 
   return (
@@ -129,7 +97,7 @@ function ReportPage() {
           description="Pick a date range for a clean summary of everything studied in that window — then print it or save it as a PDF."
           action={
             <>
-              <Button onClick={() => window.print()}>
+              <Button onClick={() => window.print()} disabled={!range.valid}>
                 <Printer className="mr-2 size-4" /> Print report
               </Button>
               <PopoutButton />
@@ -165,8 +133,9 @@ function ReportPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setFrom(isoDate(today - 6 * 86400_000));
-                setTo(isoDate(today));
+                const preset = presetRange(6);
+                setFrom(preset.from);
+                setTo(preset.to);
               }}
             >
               Last 7 days
@@ -175,13 +144,19 @@ function ReportPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setFrom(isoDate(today - 29 * 86400_000));
-                setTo(isoDate(today));
+                const preset = presetRange(29);
+                setFrom(preset.from);
+                setTo(preset.to);
               }}
             >
               Last 30 days
             </Button>
           </div>
+          {range.error && (
+            <p role="alert" className="w-full text-sm text-destructive">
+              {range.error}
+            </p>
+          )}
         </div>
       </div>
 
@@ -191,17 +166,23 @@ function ReportPage() {
         <header className="border-b border-border pb-4 print:border-black">
           <h2 className="font-display text-xl font-bold">Study Report</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {state.settings.displayName} · {new Date(fromTs).toLocaleDateString()} –{" "}
-            {new Date(toTs).toLocaleDateString()}
+            {state.settings.displayName} ·{" "}
+            {range.valid
+              ? `${new Date(range.fromTs).toLocaleDateString()} – ${new Date(range.toTs).toLocaleDateString()}`
+              : "Pick a valid date range above"}
           </p>
         </header>
 
-        {sessions.length === 0 ? (
+        {!range.valid || summary.sessions === 0 ? (
           <div className="py-12 text-center">
             <FileBarChart className="mx-auto mb-3 size-8 text-muted-foreground" />
-            <p className="font-medium">No sessions in this range</p>
+            <p className="font-medium">
+              {range.valid ? "No sessions in this range" : "No report for this range"}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Study a few decks and the report will fill itself in.
+              {range.valid
+                ? "Study a few decks and the report will fill itself in."
+                : "Fix the dates above and the report will fill itself in."}
             </p>
           </div>
         ) : (
@@ -218,7 +199,7 @@ function ReportPage() {
               ))}
             </section>
 
-            {daily.length > 0 && (
+            {summary.daily.length > 0 && (
               <section className="mt-8">
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">
                   Questions per day
@@ -227,22 +208,50 @@ function ReportPage() {
                     only title tooltips, so the per-day counts were
                     unavailable to screen readers (and touch). */}
                 <p className="sr-only">
-                  {daily.map(([day, n]) => `${isoDate(day)}: ${n} questions`).join(". ")}.
+                  {summary.daily.map((d) => `${d.key}: ${d.answered} questions`).join(". ")}.
                 </p>
-                <div className="mt-3 flex h-28 items-end gap-1" aria-hidden="true">
-                  {daily.map(([day, n]) => (
+                {/* Gap shrinks with range length: the zero-filled daily
+                    series can hold a full year (366 bars), where a fixed
+                    gap-1 alone needs ~1.5k px and the bars collapse to
+                    zero width on mobile/print (CodeRabbit PR #127). */}
+                <div
+                  className={`mt-3 flex h-28 items-end ${
+                    summary.daily.length <= 31
+                      ? "gap-1"
+                      : summary.daily.length <= 92
+                        ? "gap-px"
+                        : "gap-0"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {summary.daily.map((d) => (
                     <div
-                      key={day}
-                      title={`${isoDate(day)}: ${n} questions`}
+                      key={d.key}
+                      title={`${d.key}: ${d.answered} questions`}
                       className="flex-1 rounded-t bg-primary/70 print:bg-gray-700"
-                      style={{ height: `${Math.max(4, (n / maxDaily) * 100)}%` }}
+                      style={{
+                        height: d.answered
+                          ? `${Math.max(4, (d.answered / maxDaily) * 100)}%`
+                          : "2px",
+                        opacity: d.answered ? 1 : 0.25,
+                      }}
                     />
                   ))}
                 </div>
+                <div
+                  className="mt-1 flex justify-between text-[11px] text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  <span>{summary.daily[0]?.key}</span>
+                  <span>{summary.daily[summary.daily.length - 1]?.key}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Every day in the range is shown — flat marks are days with no answers.
+                </p>
               </section>
             )}
 
-            {perDeck.length > 0 && (
+            {(summary.perDeck.length > 0 || summary.unattributed.sessions > 0) && (
               <section className="mt-8">
                 <h3 className="font-display text-base font-semibold tracking-[-0.01em]">By deck</h3>
                 <div
@@ -261,21 +270,25 @@ function ReportPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {perDeck.map(([title, v]) => (
-                        <TableRow key={title} className="print:border-gray-300">
+                      {summary.perDeck.map((v) => (
+                        <TableRow key={v.title} className="print:border-gray-300">
                           <TableCell className="max-w-[46vw] break-words pl-0 font-medium">
-                            {title}
+                            {v.title}
                           </TableCell>
                           <TableCell>{v.sessions}</TableCell>
                           <TableCell>{v.answered}</TableCell>
-                          <TableCell>
-                            {v.answered ? Math.round((v.correct / v.answered) * 100) : 0}%
-                          </TableCell>
+                          <TableCell>{v.accuracy === null ? "—" : `${v.accuracy}%`}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
-                </div>{" "}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Only sessions from a single deck can be credited to that deck — Knowly does not
+                  record which deck each answer in a mixed session came from.
+                  {summary.unattributed.sessions > 0 &&
+                    ` ${summary.unattributed.sessions} mixed session${summary.unattributed.sessions === 1 ? "" : "s"} (${summary.unattributed.answered} answers) ${summary.unattributed.sessions === 1 ? "is" : "are"} counted in the totals above but not in this table.`}
+                </p>
               </section>
             )}
           </>

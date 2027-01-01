@@ -144,9 +144,7 @@ function CheatSheetForge() {
       return { source: built.source, scopeNote: built.scopeNote };
     }
     return { source: undefined, scopeNote: undefined };
-    // effectiveModuleIds is derived from the selection above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseSource, sourceModule, sourceCourse, selectedModuleIds]);
+  }, [baseSource, sourceModule, sourceCourse, effectiveModuleIds]);
 
   const prompt = useMemo(
     () =>
@@ -283,6 +281,14 @@ function CheatSheetForge() {
                     </button>
                   ))}
                 </div>
+                {(sourceType === "module" ? state.modules : state.courses).length === 0 &&
+                  !baseSource && (
+                    <p className="text-xs font-medium text-destructive" role="alert">
+                      No {sourceType}s yet — pick a deck/exam or paste source material in the shared
+                      brief above, or make a {sourceType} first. Copy stays disabled until a source
+                      is chosen.
+                    </p>
+                  )}
                 <select
                   value={sourceId}
                   onChange={(e) => {

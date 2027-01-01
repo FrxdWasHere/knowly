@@ -1,7 +1,9 @@
 /**
  * Precache classification tests (Wave D perf): install precaches the
  * shell only; route/print/worker chunks are runtime-cached; the demo
- * JSON stays precached so the offline demo account still loads.
+ * JSON (~2.79 MB gzip) is runtime-cached on first demo entry only —
+ * never install-precached or idle-filled for non-demo users. Offline
+ * demo therefore works after one online demo entry, not before.
  */
 import { describe, expect, it } from "vitest";
 import { classifyPrecacheAssets, type BundleEntryLike } from "./precache-classify";
@@ -31,8 +33,8 @@ const bundle = Object.fromEntries([
 ]);
 
 describe("classifyPrecacheAssets", () => {
-  it("precaches entry closure, css, fonts and demo JSON only", () => {
-    const { assets, runtime } = classifyPrecacheAssets(bundle);
+  it("precaches entry closure, css and fonts only — demo JSON is runtime-on-entry", () => {
+    const { assets, runtime, demo } = classifyPrecacheAssets(bundle);
     expect(assets).toEqual([
       "/assets/app.css",
       "/assets/entry.js",
@@ -40,9 +42,9 @@ describe("classifyPrecacheAssets", () => {
       "/assets/react.js",
       "/assets/store.js",
       "/assets/vendor.js",
-      "/sample-profile.json",
-      "/sample-social.json",
     ]);
+    expect(demo).toEqual(["/sample-profile.json", "/sample-social.json"]);
+    expect(runtime).not.toContain("/sample-profile.json");
     expect(runtime).toEqual([
       "/assets/KaTeX_Main-Regular.woff2",
       "/assets/font.woff",
@@ -55,10 +57,11 @@ describe("classifyPrecacheAssets", () => {
 
   it("falls back to precache-everything when no entry chunk is identifiable", () => {
     const noEntry = Object.fromEntries([chunk("assets/a.js"), chunk("assets/b.js")]);
-    const { assets, runtime } = classifyPrecacheAssets(noEntry);
+    const { assets, runtime, demo } = classifyPrecacheAssets(noEntry);
     expect(assets).toContain("/assets/a.js");
     expect(assets).toContain("/assets/b.js");
-    expect(assets).toContain("/sample-profile.json");
+    expect(assets).not.toContain("/sample-profile.json");
+    expect(demo).toContain("/sample-profile.json");
     expect(runtime).toEqual([]);
   });
 });

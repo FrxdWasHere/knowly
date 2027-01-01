@@ -231,6 +231,28 @@ export function shuffleQuestionChoices(question: Question, seed?: string): Quest
 }
 
 /**
+ * Interactive-surface counterpart of `shuffleQuestionDisplay`: shuffles
+ * every option list the widget renders in stored order — top-level options,
+ * two-tier tier 2, and multi-part part options — while leaving matching
+ * pairs, ordering items and the word-bank pool canonical, because
+ * `InteractiveQuestion` shuffles those lists itself and derives grading
+ * from the canonical stored order/mapping. Feeding it the print display
+ * copy (lefts/rights permuted independently) would corrupt that mapping.
+ */
+export function shuffleInteractiveDisplay(question: Question): Question {
+  switch (question.type) {
+    case "two-tier":
+    case "passage-set":
+    case "case-set":
+    case "source-analysis":
+    case "multi-part":
+      return shuffleQuestionDisplay(question);
+    default:
+      return shuffleQuestionChoices(question);
+  }
+}
+
+/**
  * Options a Hint may strike through (#21). Only multiple-choice questions
  * support elimination: their `answer` is a single option text, so every
  * other option is genuinely wrong. For multiple-select the stored `answer`

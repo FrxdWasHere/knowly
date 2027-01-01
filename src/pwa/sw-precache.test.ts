@@ -56,14 +56,11 @@ function runInstall(assetStatus: Record<string, number>): {
     if (path === "/knowly-precache.json") {
       return okResponse({
         json: async () => ({
-          assets: [
-            "/assets/app.js",
-            "/assets/bad.js",
-            "/assets/other.css",
-            "/sample-profile.json",
-            "/sample-social.json",
-          ],
-          runtime: ["/assets/route.js", "/assets/print.js"],
+          assets: ["/assets/app.js", "/assets/bad.js", "/assets/other.css"],
+          // A stale manifest mixing demo JSON into runtime must still
+          // not idle-fill it.
+          runtime: ["/assets/route.js", "/assets/print.js", "/sample-profile.json"],
+          demo: ["/sample-profile.json", "/sample-social.json"],
         }),
       });
     }
@@ -122,13 +119,14 @@ describe("sw.js precache (#113)", () => {
     await expect(installPromise).rejects.toThrow(/favicon\.png/);
   });
 
-  it("precaches shell + demo data at install, never runtime chunks (Wave D)", async () => {
+  it("precaches shell only at install — demo JSON waits for demo entry", async () => {
     const { installPromise, stored, fetched } = runInstall({});
 
     await installPromise;
-    // Offline demo data is precached with the shell.
-    expect(stored.get("/sample-profile.json")).toBe("cached");
-    expect(stored.get("/sample-social.json")).toBe("cached");
+    // Demo data (~2.79 MB gzip) is not downloaded for non-demo users.
+    expect(fetched).not.toContain("/sample-profile.json");
+    expect(fetched).not.toContain("/sample-social.json");
+    expect(stored.has("/sample-profile.json")).toBe(false);
     // Runtime chunks are not even fetched during install.
     expect(fetched).not.toContain("/assets/route.js");
     expect(fetched).not.toContain("/assets/print.js");
@@ -142,6 +140,9 @@ describe("sw.js precache (#113)", () => {
     await fireMessage({ type: "knowly-fill-runtime-cache" });
     expect(stored.get("/assets/route.js")).toBe("cached");
     expect(stored.get("/assets/print.js")).toBe("cached");
+    // Idle fill never downloads the demo profile either.
+    expect(fetched).not.toContain("/sample-profile.json");
+    expect(stored.has("/sample-profile.json")).toBe(false);
 
     const fetchesAfterFill = fetched.length;
     await fireMessage({ type: "knowly-fill-runtime-cache" });

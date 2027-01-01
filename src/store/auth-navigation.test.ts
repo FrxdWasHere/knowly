@@ -15,6 +15,21 @@ import { createElement } from "react";
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   signOut: vi.fn(async () => ({ error: null as Error | null })),
+  invalidateProbe: vi.fn(),
+}));
+
+vi.mock("@/lib/demo-session", () => ({
+  DEMO_SESSION_CHANGED_EVENT: "knowly:demo-session-changed",
+  clearDemoSocialOnRealAuthEvent: () => {},
+  exitDemoSession: () => {},
+  isDemoNetworkGateActive: () => false,
+}));
+
+vi.mock("@/lib/social/demo-social", () => ({
+  getDemoSocial: () => null,
+  hasConfiguredAuthSession: async () => false,
+  hasResolvedBrokerSession: () => false,
+  invalidateConfiguredAuthSessionProbe: mocks.invalidateProbe,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -68,6 +83,12 @@ describe("bug 6: sign out navigation", () => {
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
   });
 
+  it("invalidates the cached broker-session probe so demo re-entry re-asks", async () => {
+    const auth = renderAuth();
+    await auth.signOut();
+    expect(mocks.invalidateProbe).toHaveBeenCalledTimes(1);
+  });
+
   it("SEC-19: sign-out is local-scope and clears locally even when the network fails", async () => {
     mocks.signOut.mockResolvedValue({ error: new Error("sign-out boom") });
     const auth = renderAuth();
@@ -75,6 +96,7 @@ describe("bug 6: sign out navigation", () => {
     // navigation home still happens.
     await auth.signOut();
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.invalidateProbe).toHaveBeenCalledTimes(1);
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/", replace: true });
   });
 });

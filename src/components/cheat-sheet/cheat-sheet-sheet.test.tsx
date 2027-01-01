@@ -67,8 +67,10 @@ describe("CheatSheetSheet — the printable card", () => {
   it("pins light paper in the print stylesheet", () => {
     const html = renderToStaticMarkup(<CheatSheetSheet sheet={filledSheet()} />);
     expect(html).toContain("@media print");
-    // Classic Paper & Ink: warm paper page, espresso ink — never dark.
-    expect(html).toContain("background: #fcf9f3 !important");
+    // Classic Paper & Ink print page is white (screen paper stays warm
+    // #fcf9f3; document-themes.test pins paperPage #ffffff) with espresso
+    // ink — light paper in print, never dark.
+    expect(html).toContain("background: #ffffff !important");
     expect(html).toContain("color: #1b1610 !important");
   });
 
@@ -90,14 +92,17 @@ describe("CheatSheetSheet — creative default layout", () => {
     expect(html.match(/Biology/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("a picked palette wins over the sheet colour for the card accent", () => {
+  it("classic brand accent by default; a picked palette wins over it", () => {
     const sheet = filledSheet(); // sheet colour #6d8cff
     const themed = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="theme" />);
-    // Sheet colour, deepened to AA for paper text/blocks (#6d8cff -> #475ca7).
-    expect(themed).toContain("#475ca7");
+    // Classic with no picked palette uses the Knowly brand accent
+    // (#c1282e, deepened to AA on paper as #ae2429), not the sheet colour
+    // (paperThemeVars: classic brand ink by default, palettes still win).
+    expect(themed).toContain("#ae2429");
+    expect(themed).not.toContain("#475ca7");
     const burgundy = renderToStaticMarkup(<CheatSheetSheet sheet={sheet} palette="burgundy" />);
     expect(burgundy).toContain("#8c1d2f");
-    expect(burgundy).not.toContain("#475ca7");
+    expect(burgundy).not.toContain("#ae2429");
   });
 
   it("keeps the grid and the unbroken-section print rules", () => {

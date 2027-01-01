@@ -83,7 +83,52 @@ export async function saveWallpaper(dataUrl: string | null): Promise<void> {
       request.onerror = () => reject(request.error);
     });
     db.close();
+    // IDB is authoritative once the write lands: a stale localStorage
+    // fallback from an earlier IDB outage must not resurrect a deleted
+    // or replaced image on the next load (erase included).
+    writeFallback(null);
   } catch {
     writeFallback(dataUrl);
+  }
+}
+
+/**
+ * Erase path: clears the image and verifies by re-reading, so an erase
+ * never reports success while a copy remains to resurrect on reload.
+ * Mirrors `clearAvatar`: unlike the display loader/saver above, this
+ * is fail-closed — an unavailable IndexedDB must not read as "already
+ * empty", so storage failures propagate instead of being suppressed
+ * into the fallback.
+ */
+export async function clearWallpaper(): Promise<void> {
+  if (hasIndexedDb()) {
+    const db = await openDb();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const request = db.transaction(STORE, "readwrite").objectStore(STORE).delete(ASSET_KEY);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error ?? new Error("Wallpaper delete failed"));
+      });
+      const remaining = await new Promise<unknown>((resolve, reject) => {
+        const request = db.transaction(STORE, "readonly").objectStore(STORE).get(ASSET_KEY);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error("Wallpaper verify failed"));
+      });
+      if (remaining !== undefined && remaining !== null) {
+        throw new Error("Wallpaper could not be erased from this device.");
+      }
+    } finally {
+      db.close();
+    }
+  }
+  // The legacy fallback copy must go too, and its removal is verified
+  // rather than assumed (writeFallback swallows storage errors).
+  try {
+    window.localStorage.removeItem(FALLBACK_KEY);
+  } catch {
+    throw new Error("Wallpaper could not be erased from this device.");
+  }
+  if (readFallback() !== null) {
+    throw new Error("Wallpaper could not be erased from this device.");
   }
 }

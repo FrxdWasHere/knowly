@@ -7,7 +7,7 @@ import type {
 } from "./print-options";
 import { CUSTOM_PAPER_DEFAULT, PRINT_MARGIN_HALF_INCH_MM } from "./print-options";
 import { shuffleArray } from "./answers";
-import { displayAnswer } from "./interactive";
+import { displayAnswer, serializeMultipleSelect } from "./interactive";
 import { QUESTION_TYPE_IDS } from "./question-types";
 
 export interface ExamOptions {
@@ -606,6 +606,37 @@ export interface QuestionEdit {
   question?: string;
   options?: Record<number, string>;
   removed?: boolean;
+}
+
+/**
+ * Apply an edit-on-paper change to a question, keeping every answer-key
+ * field in step with the edited option text. A multiple-select key lives
+ * in `correctOptions` (and its serialisation in `answer`); remapping only
+ * `answer` — the old behaviour — printed a key pointing at text that no
+ * longer exists on the paper. Renames are applied by stored option index,
+ * so duplicate texts cannot cross-wire.
+ */
+export function applyQuestionEdit(question: Question, edit: QuestionEdit): Question {
+  let answer = question.answer;
+  const renames = new Map<string, string>();
+  const options = question.options?.map((option, index) => {
+    const next = edit.options?.[index];
+    if (next === undefined) return option;
+    if (option === question.answer) answer = next;
+    if (!renames.has(option)) renames.set(option, next);
+    return next;
+  });
+  const correctOptions = question.correctOptions?.map((option) => renames.get(option) ?? option);
+  if (question.type === "multiple-select" && correctOptions) {
+    answer = serializeMultipleSelect(correctOptions);
+  }
+  return {
+    ...question,
+    question: edit.question ?? question.question,
+    options,
+    correctOptions,
+    answer,
+  };
 }
 
 export const DEFAULT_INSTRUCTIONS =

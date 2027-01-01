@@ -27,6 +27,8 @@ import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
 import { Theme as AstryxTheme } from "@astryxdesign/core/theme";
 import { themes as astryxThemes, defaultThemeSlug as astryxDefaultTheme } from "@/astryx-themes";
 import { isChunkLoadError, readErrorHomeSignals, resolveErrorHomeHref } from "@/lib/error-home";
+import { RouteTenBar } from "@/features/route-ten/RouteTenBar";
+import { SkipLink } from "@/components/skip-link";
 
 function NotFoundComponent() {
   return (
@@ -215,6 +217,26 @@ function RootComponent() {
   // app, persisted on this device. No-op on the web.
   useEffect(() => installDesktopZoom(), []);
 
+  // SkipLink (mounted below for every route) targets #main-content,
+  // but some pages' <main> carries no id (legal pages, auth callback /
+  // reset-password, share pages). Guarantee the target exists: when no
+  // element has the id, promote the page's first <main> to it. Pages
+  // that already provide the target are untouched, and the observer
+  // re-checks as routes swap their main element.
+  useEffect(() => {
+    const ensureTarget = () => {
+      if (document.getElementById("main-content")) return;
+      const main = document.querySelector("main");
+      if (!main) return;
+      main.id = "main-content";
+      if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+    };
+    ensureTarget();
+    const observer = new MutationObserver(ensureTarget);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
     let cancelled = false;
@@ -301,6 +323,10 @@ function RootComponent() {
           <AuthProvider>
             <KnowlyProvider>
               <CloudSyncProvider>
+                {/* Route 10x10 bar for public routes; app routes mount
+                    their own inside the authenticated layout. */}
+                <SkipLink />
+                <RouteTenBar scope="public" />
                 {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
                 <Outlet />
                 <Toaster position="top-right" />

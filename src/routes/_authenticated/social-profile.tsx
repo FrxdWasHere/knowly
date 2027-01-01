@@ -617,7 +617,7 @@ function SocialProfilePage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="eyebrow">Live preview</p>
             <span className="chip font-mono tabular-nums">
-              {user || isDemoSession ? "Online" : "Offline"}
+              {user ? "Signed in" : isDemoSession ? "Demo" : "Local only"}
               {friendsCount !== null && ` · ${friendsCount} friend${friendsCount === 1 ? "" : "s"}`}
             </span>
           </div>
@@ -625,7 +625,6 @@ function SocialProfilePage() {
             <ProfileCard
               profile={previewProfile}
               avatarUrl={avatarUrl}
-              status={user || isDemoSession ? "online" : "offline"}
               activity={activity}
               friendsCount={friendsCount}
             />

@@ -7,7 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // in this repo, so the page itself is verified by typecheck, not a test).
 
 vi.mock("@/store/auth-context", () => ({ useAuth: vi.fn() }));
-vi.mock("@/store/knowly", () => ({ useKnowly: vi.fn() }));
+vi.mock("@/store/knowly", () => ({
+  useKnowly: vi.fn(),
+  withPreservedExamQuestions: (state: unknown) => state,
+  withoutDeviceLocalSettings: (state: { settings?: Record<string, unknown> }) => {
+    const { potatoMode: _deviceLocal, ...settings } = state.settings ?? {};
+    void _deviceLocal;
+    return { ...state, settings };
+  },
+}));
 vi.mock("@/lib/cloud-app-state", () => ({
   createCloudAppState: vi.fn(),
   loadCloudAppState: vi.fn(),
@@ -19,11 +27,16 @@ vi.mock("@/lib/notes/db", () => ({
   replaceAllNotes: vi.fn(),
   subscribeNotesChanges: vi.fn(() => () => {}),
 }));
-vi.mock("@/lib/cloud-local-content", () => ({
-  exportCloudLocalContent: vi.fn(),
-  replaceCloudLocalContent: vi.fn(),
-  subscribeCloudLocalContent: vi.fn(() => () => {}),
-}));
+vi.mock("@/lib/cloud-local-content", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/cloud-local-content")>();
+  return {
+    exportCloudLocalContent: vi.fn(),
+    replaceCloudLocalContent: vi.fn(),
+    // Real shared sanitizer: saveRecoveryBackup routes through it.
+    stripRestorePointDeviceSettings: actual.stripRestorePointDeviceSettings,
+    subscribeCloudLocalContent: vi.fn(() => () => {}),
+  };
+});
 vi.mock("@/lib/avatar-store", () => ({ saveAvatar: vi.fn() }));
 
 const store = new Map<string, string>();

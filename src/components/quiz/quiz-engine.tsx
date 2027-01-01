@@ -193,12 +193,15 @@ export function QuizEngine({
   exam = false,
   initialDeckId,
   lockedDeckId,
+  initialBookmarkedOnly,
   duel,
   mock,
 }: {
   exam?: boolean;
   initialDeckId?: string;
   lockedDeckId?: string;
+  /** Start with the starred-only filter on (Bookmarks deep link). */
+  initialBookmarkedOnly?: boolean;
   duel?: DuelPlayConfig;
   mock?: MockPlayConfig;
 } = {}) {
@@ -266,6 +269,7 @@ export function QuizEngine({
       : {
           ...state.settings.defaultQuizConfig,
           ...(initialDeckId ? { deckIds: [initialDeckId] } : {}),
+          ...(initialBookmarkedOnly ? { bookmarkedOnly: true } : {}),
         };
     // Duel mode: fixed deck, fixed seeded question list, no shuffling,
     // timers or pauses — both sides play the same attempt shape.

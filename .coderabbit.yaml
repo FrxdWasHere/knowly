@@ -1,0 +1,10 @@
+# CodeRabbit skips PRs over 100 files. Excluding tests and generated/legal
+# docs keeps large initiative PRs reviewable; source, workflows, migrations
+# and config remain fully reviewed.
+reviews:
+  path_filters:
+    - "!**/*.test.ts"
+    - "!**/*.test.tsx"
+    - "!docs/**"
+    - "!THIRD-PARTY-NOTICES.md"
+    - "!CHANGELOG.md"

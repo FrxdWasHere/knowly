@@ -17,12 +17,12 @@ const Checkbox = React.forwardRef<HTMLInputElement, Omit<React.ComponentProps<"i
       <input
         ref={ref}
         type="checkbox"
-        className="peer size-5 cursor-pointer appearance-none rounded-[calc(var(--radius)-10px)] border border-input bg-surface transition-paper checked:border-primary checked:bg-primary hover:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+        className="peer size-6 cursor-pointer appearance-none rounded-[calc(var(--radius)-10px)] border border-input bg-surface transition-paper checked:border-primary checked:bg-primary hover:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
         {...props}
       />
       <Check
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 m-auto size-3.5 text-primary-foreground opacity-0 transition-paper peer-checked:opacity-100"
+        className="pointer-events-none absolute inset-0 m-auto size-4 text-primary-foreground opacity-0 transition-paper peer-checked:opacity-100"
         strokeWidth={3}
       />
     </span>

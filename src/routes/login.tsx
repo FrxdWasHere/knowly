@@ -19,10 +19,10 @@ import { discardCorruptState, loadCorruptState, useKnowly } from "@/store/knowly
 import { isCloudOnboardingStateSettled, resolveOnboardingRoute } from "@/lib/post-signin-redirect";
 import { useAvatarUrl } from "@/lib/use-avatar-url";
 import { cn } from "@/lib/utils";
-import { unlockDeveloperMode } from "@/lib/developer-mode";
 import { loadSampleNotebook } from "@/lib/sample-notes";
 import { loadDemoSocial } from "@/lib/social/demo-social";
 import {
+  cacheDemoAssetsForOffline,
   exitDemoSession,
   getDemoSessionProfile,
   isDemoSessionStored,
@@ -292,6 +292,11 @@ function LoginPage() {
     // profile, so Alex's friends and conversations never appeared.)
     let sample: unknown;
     let social: { me?: { id?: unknown } };
+    // Clones kept for the offline cache write after a successful
+    // entry (see cacheDemoAssetsForOffline): entry may precede
+    // service-worker control, so the SW fetch handler cannot be
+    // relied on to have runtime-cached these responses.
+    let demoCacheCopies: Response[] = [];
     try {
       const [profileRes, socialRes] = await Promise.all([
         fetch("/sample-profile.json"),
@@ -302,6 +307,7 @@ function LoginPage() {
         setError("Couldn't load demo profile data. Try rebuilding the project.");
         return;
       }
+      demoCacheCopies = [profileRes.clone(), socialRes.clone()];
       [sample, social] = await Promise.all([profileRes.json(), socialRes.json()]);
     } catch {
       if (ownsDemo()) {
@@ -358,9 +364,11 @@ function LoginPage() {
       return;
     }
     if (!ownsDemo()) return;
-    updateSettings({ developerMode: true });
+    // Trying the demo must not silently grant developer mode: the sample
+    // profile ships with it off, and we keep it off explicitly so a demo
+    // workspace never inherits dev tools the user didn't ask for.
+    updateSettings({ developerMode: false });
     completeOnboarding();
-    unlockDeveloperMode();
     // The demo session starts here: the auth layer re-reads the demo
     // dataset and presents Alex as signed in (no login prompts).
     notifyDemoSessionChanged();
@@ -385,6 +393,13 @@ function LoginPage() {
       }
       return;
     }
+    // Entry succeeded: explicitly cache both demo JSON responses for
+    // offline re-entry. Page-side Cache Storage, so this also works
+    // when entry preceded service-worker control; best-effort and
+    // network-free, so it cannot fail the entry or break the demo
+    // network gate.
+    await cacheDemoAssetsForOffline(demoCacheCopies);
+    if (!ownsDemo()) return;
     toast.success("Demo account ready. Alex Rivera's sample workspace is loaded.");
     void navigate({ to: "/dashboard", replace: true });
   };
@@ -559,7 +574,11 @@ function LoginPage() {
   );
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-background">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="relative min-h-dvh overflow-hidden bg-background"
+    >
       {/* Animated paper texture behind everything; the form itself sits
           on a solid sheet, so fields and errors never fight it. */}
       <PaperTexture calm={state.settings.potatoMode || state.settings.reducedMotion} fixed />

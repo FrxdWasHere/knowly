@@ -38,7 +38,7 @@ import {
 } from "@/components/questions/interactive-question";
 import { checkAnswer, questionFeedbackExplanation, TYPE_LABELS } from "@/lib/answers";
 import { displayAnswer, isInteractive } from "@/lib/interactive";
-import { shuffleQuestionChoices } from "@/lib/question-display";
+import { shuffleInteractiveDisplay } from "@/lib/question-display";
 import { isSelfMarkedQuestionType } from "@/lib/defaults";
 import {
   READ_COMPLETE_THRESHOLD,
@@ -1058,7 +1058,7 @@ function Checkpoint({
   // InteractiveQuestion. Grading is by option text (checkAnswer in
   // submit), so the display copy grades identically.
   const displayQuestion = useMemo(
-    () => shuffleQuestionChoices(question),
+    () => shuffleInteractiveDisplay(question),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [question.id, attempt],
   );
