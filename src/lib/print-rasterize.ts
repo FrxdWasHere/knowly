@@ -314,13 +314,36 @@ export function stripExternalCssUrls(css: string): string {
  * blob = tainted, data URL = clean, external CSS/img refs under a
  * data URL do not taint). A data URL keeps the image origin-clean.
  */
+/**
+ * Remove lone UTF-16 surrogates. Written as a code-unit scan, not a
+ * regex: the natural pattern needs lookbehind, which is a parse-time
+ * SyntaxError on Safari <16.4 (Monterey WKWebView) and would kill
+ * this whole chunk on those machines.
+ */
+export function stripLoneSurrogates(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text[i] + text[i + 1];
+        i += 1;
+      }
+      // Lone high surrogate: drop it.
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      // Lone low surrogate: drop it.
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
 export function svgToDataUrl(svg: string): string {
   // encodeURIComponent throws URIError on lone surrogates; stylesheet
   // text is not pre-scrubbed the way sheet HTML is.
-  const clean = svg.replace(
-    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
-    "",
-  );
+  const clean = stripLoneSurrogates(svg);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
 }
 
@@ -517,12 +540,9 @@ function findOpenTag(html: string, from: number): OpenTag | null {
  * from imported deck JSON) — one of them makes the whole SVG image
  * fail to load and every sheet silently falls back. */
 export function stripInvalidXmlChars(text: string): string {
-  return (
-    text
-      // eslint-disable-next-line no-control-regex -- stripping XML-forbidden control chars is the point
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
-      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, "")
-      .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "")
+  return stripLoneSurrogates(
+    // eslint-disable-next-line no-control-regex -- stripping XML-forbidden control chars is the point
+    text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ""),
   );
 }
 

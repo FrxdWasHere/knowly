@@ -21,6 +21,7 @@ import { IosInstallSheet } from "@/components/ios-install-sheet";
 import { AppInstallProvider } from "@/components/app-install";
 import { Button } from "@/components/ui/button";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme-dom";
+import { LEGACY_POLYFILL_SCRIPT } from "@/lib/legacy-polyfills";
 import { shouldFillRuntimeCache, watchServiceWorkerUpdates } from "@/lib/service-worker-update";
 import { installDesktopZoom } from "@/lib/desktop-zoom";
 import { SITE_NAME, canonicalUrl, socialImageMeta } from "@/lib/site-metadata";
@@ -111,6 +112,18 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             ? "Knowly was updated while this tab was open. Reloading to get the latest version…"
             : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
+        {/* Desktop has no visible console, so a boot crash there is
+            undiagnosable from the UI alone (Monterey WKWebView, Dec
+            2026). Show the raw message in the Tauri shell only; the
+            web keeps the generic copy. */}
+        {typeof window !== "undefined" &&
+        Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) &&
+        error instanceof Error &&
+        error.message ? (
+          <p className="mt-3 break-words font-mono text-xs text-muted-foreground">
+            {error.name}: {error.message}
+          </p>
+        ) : null}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button
             onClick={() => {
@@ -200,6 +213,7 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body suppressHydrationWarning>
@@ -238,7 +252,13 @@ function RootComponent() {
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
+    // No service worker in the Tauri shell: assets are local, and
+    // WKWebView on the tauri:// origin can throw synchronously from
+    // register() instead of rejecting (Monterey boot crash suspect).
+    const inTauri = Boolean(
+      (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__,
+    );
+    if (import.meta.env.DEV || inTauri || !("serviceWorker" in navigator)) return;
     let cancelled = false;
     let stopWatching: (() => void) | undefined;
     // A tab that stays open keeps running its old bundle after a deploy
@@ -256,8 +276,19 @@ function RootComponent() {
         },
       });
     };
-    void navigator.serviceWorker
-      .register(`/sw.js?v=${encodeURIComponent(__KNOWLY_VERSION__)}`, { scope: "/" })
+    // register() can also throw synchronously on some WebKit builds
+    // instead of rejecting; normalise both shapes to a rejection the
+    // .catch below already handles.
+    let registrationPromise: Promise<ServiceWorkerRegistration>;
+    try {
+      registrationPromise = navigator.serviceWorker.register(
+        `/sw.js?v=${encodeURIComponent(__KNOWLY_VERSION__)}`,
+        { scope: "/" },
+      );
+    } catch (error) {
+      registrationPromise = Promise.reject(error);
+    }
+    void registrationPromise
       .then((registration) => {
         if (cancelled) return;
         stopWatching = watchServiceWorkerUpdates(registration, {
@@ -290,8 +321,13 @@ function RootComponent() {
     // Item 149: ask the browser to keep Knowly's stored library from
     // being evicted under disk pressure. Best-effort — the call can be
     // denied, and the app works either way.
-    if (navigator.storage?.persist) {
-      void navigator.storage.persist().catch(() => undefined);
+    try {
+      if (navigator.storage?.persist) {
+        void navigator.storage.persist().catch(() => undefined);
+      }
+    } catch {
+      // Best-effort only; a synchronous throw must not reach the
+      // error boundary.
     }
     // Check for an update whenever the tab comes back into use — a tab
     // left open for hours should not wait for the browser's own

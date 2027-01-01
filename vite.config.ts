@@ -474,8 +474,13 @@ export default defineConfig({
     // Chrome 109 for every build: the main installer runs on Windows 8.1
     // (WebView2 frozen at 109) and the legacy Win7 build targets it too,
     // so esbuild never emits syntax newer than 109 anywhere. (The legacy
-    // flag used to be the only path that set this.)
-    build: { target: "chrome109" },
+    // flag used to be the only path that set this.) Safari 15 joins the
+    // set for the macOS build: Monterey WKWebView is Safari 15/16, and
+    // chrome109 alone permits syntax Safari 15 cannot parse (e.g. class
+    // static blocks). The intersection keeps the Chrome 109 ceiling.
+    // Runtime APIs are not covered by any target — see
+    // src/lib/legacy-polyfills.ts.
+    build: { target: ["chrome109", "safari15"] },
     define: {
       __KNOWLY_VERSION__: JSON.stringify(packageJson.version),
     },
